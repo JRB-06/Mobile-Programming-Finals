@@ -144,6 +144,16 @@ Notes:
 4. Run with `flutter run --dart-define-from-file=env.json`.
 5. Go to Authentication → URL Configuration and add the redirect `com.lospolloshermanos.app://login-callback` (used for email confirmation and password reset deep links).
 
+## 11. Integration tests (env.test.json)
+The tests in `test/integration` run against a hosted Supabase test project. Use a separate project, never the real one.
+1. Copy `env.test.example.json` to `env.test.json` at the repo root. It is git-ignored.
+2. Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` from the test project. The service role key bypasses RLS, so keep it out of the app and out of git.
+3. Link the CLI to the test project: `npx supabase link --project-ref <test-project-ref>`. If `supabase/config.toml` is missing, run `npx supabase init` first. Check which project is linked before you continue, because `db push` changes whatever project is linked, and pushing to the real project is a mistake.
+4. Push the migrations: `npx supabase db push`.
+5. Run `flutter test test/integration`. They carry the `integration` tag, so `flutter test -t integration` also works.
+
+Without `env.test.json` the tests skip.
+
 ## Troubleshooting
 
 | Problem | Fix |

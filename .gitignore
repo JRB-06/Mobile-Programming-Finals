@@ -52,3 +52,4 @@ app.*.map.json
 .widget_preview/
 env.json
 env.test.json
+supabase/.temp/
