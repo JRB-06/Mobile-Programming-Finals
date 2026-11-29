@@ -134,15 +134,20 @@ Notes:
 - Check the layout on the tablet's wider screen (about 800 × 1280 dp portrait) before the demo.
 - If the tablet isn't listed, try another USB cable or port, and set the USB mode to "File transfer".
 
-## 10. Supabase (for later)
+## 10. Supabase
 1. Create a free project at https://supabase.com.
-2. Go to Project Settings → API and copy the **Project URL** and **anon public** key.
-3. Put them in `env.json` (add it to `.gitignore`):
+2. Go to Project Settings → API Keys and copy the **Project URL** and the **Publishable key** (`sb_publishable_...`). The publishable key is the anon key.
+3. Put them in `env.json` at the repo root. It is git-ignored. Never put the secret key in it.
 ```json
-{ "SUPABASE_URL": "https://xxxx.supabase.co", "SUPABASE_ANON_KEY": "eyJ..." }
+{ "SUPABASE_URL": "https://xxxx.supabase.co", "SUPABASE_ANON_KEY": "sb_publishable_..." }
 ```
-4. Run with `flutter run --dart-define-from-file=env.json`.
-5. Go to Authentication → URL Configuration and add the redirect `com.lospolloshermanos.app://login-callback` (used for email confirmation and password reset deep links).
+4. Run with `flutter run --dart-define-from-file=env.json`. Without these values the app stops at startup with an error that names the missing key.
+5. Go to Authentication → Sign In / Providers → Email and turn off **Confirm email**. The built-in email sender only delivers to Supabase team members (ADR 0004), so signups from other addresses fail while it is on.
+6. Go to Authentication → URL Configuration and add `com.lospolloshermanos.app://login-callback` to the redirect URLs. Google sign-in and password reset links return to the app through it.
+7. Google sign-in:
+   1. In Google Cloud Console, go to APIs & Services → Credentials and create an OAuth client ID of type **Web application**.
+   2. Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+   3. In Supabase, go to Authentication → Sign In / Providers → Google, turn it on, and paste the client ID and client secret.
 
 ## 11. Integration tests (env.test.json)
 The tests in `test/integration` run against a hosted Supabase test project. Use a separate project, never the real one.

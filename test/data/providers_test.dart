@@ -1,6 +1,10 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:los_pollos_hermanos/data/local/local_db.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_account_repository.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_admin_repository.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_auth_repository.dart';
@@ -11,8 +15,11 @@ import 'package:los_pollos_hermanos/data/fake/fake_inventory_repository.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_order_repository.dart';
 import 'package:los_pollos_hermanos/data/providers.dart';
 import 'package:los_pollos_hermanos/data/repositories.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
 import 'package:los_pollos_hermanos/models/app_user.dart';
+
+class _MockDatabase extends Mock implements Database {}
 
 class StubAuthRepository implements AuthRepository {
   @override
@@ -82,7 +89,13 @@ final _cases = <_Case>[
 
 ProviderContainer container([bool? fake]) {
   final c = ProviderContainer(
-    overrides: [if (fake != null) useFakeDataProvider.overrideWithValue(fake)],
+    overrides: [
+      if (fake != null) useFakeDataProvider.overrideWithValue(fake),
+      supabaseClientProvider.overrideWithValue(
+        SupabaseClient('http://localhost:1', 'anon'),
+      ),
+      localDbProvider.overrideWithValue(LocalDb(_MockDatabase())),
+    ],
   );
   addTearDown(c.dispose);
   return c;

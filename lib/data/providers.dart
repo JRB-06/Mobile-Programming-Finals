@@ -1,6 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/app_user.dart';
 import 'fake/fake_account_repository.dart';
@@ -12,7 +13,9 @@ import 'fake/fake_checkout_repository.dart';
 import 'fake/fake_inventory_repository.dart';
 import 'fake/fake_order_repository.dart';
 import 'fake/fake_store.dart';
+import 'local/local_db.dart';
 import 'repositories.dart';
+import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_repositories.dart';
 
 const useFakeData = bool.fromEnvironment('FAKE_DATA');
@@ -26,11 +29,26 @@ final fakeStoreProvider = Provider<FakeStore>((ref) {
   return store;
 });
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => ref.watch(useFakeDataProvider)
-      ? FakeAuthRepository(ref.watch(fakeStoreProvider))
-      : SupabaseAuthRepository(),
+final supabaseClientProvider = Provider<SupabaseClient>(
+  (ref) => Supabase.instance.client,
 );
+
+/// Opened in main() before runApp, which overrides this.
+final localDbProvider = Provider<LocalDb>(
+  (ref) => throw StateError('localDbProvider must be overridden in main()'),
+);
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  if (ref.watch(useFakeDataProvider)) {
+    return FakeAuthRepository(ref.watch(fakeStoreProvider));
+  }
+  final repo = SupabaseAuthRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(localDbProvider),
+  );
+  ref.onDispose(repo.dispose);
+  return repo;
+});
 
 final catalogRepositoryProvider = Provider<CatalogRepository>(
   (ref) => ref.watch(useFakeDataProvider)
