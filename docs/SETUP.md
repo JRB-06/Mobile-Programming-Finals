@@ -134,15 +134,33 @@ Notes:
 - Check the layout on the tablet's wider screen (about 800 × 1280 dp portrait) before the demo.
 - If the tablet isn't listed, try another USB cable or port, and set the USB mode to "File transfer".
 
-## 10. Supabase (for later)
+## 10. Supabase
 1. Create a free project at https://supabase.com.
-2. Go to Project Settings → API and copy the **Project URL** and **anon public** key.
-3. Put them in `env.json` (add it to `.gitignore`):
+2. Go to Project Settings → API Keys and copy the **Project URL** and the **Publishable key** (`sb_publishable_...`). The publishable key is the anon key.
+3. Put them in `env.json` at the repo root. It is git-ignored. Never put the secret key in it.
 ```json
-{ "SUPABASE_URL": "https://xxxx.supabase.co", "SUPABASE_ANON_KEY": "eyJ..." }
+{ "SUPABASE_URL": "https://xxxx.supabase.co", "SUPABASE_ANON_KEY": "sb_publishable_..." }
 ```
-4. Run with `flutter run --dart-define-from-file=env.json`.
-5. Go to Authentication → URL Configuration and add the redirect `com.lospolloshermanos.app://login-callback` (used for email confirmation and password reset deep links).
+4. Run with `flutter run --dart-define-from-file=env.json`. Without these values the app stops at startup with an error that names the missing key.
+5. Go to Authentication → Sign In / Providers → Email and turn off **Confirm email**. The built-in email sender only delivers to Supabase team members (ADR 0004), so signups from other addresses fail while it is on.
+6. Go to Authentication → URL Configuration and add `com.lospolloshermanos.app://login-callback` to the redirect URLs. Google sign-in and password reset links return to the app through it.
+7. Google sign-in:
+   1. In Google Cloud Console, go to APIs & Services → Credentials and create an OAuth client ID of type **Web application**.
+   2. Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+   3. In Supabase, go to Authentication → Sign In / Providers → Google, turn it on, and paste the client ID and client secret.
+
+## 11. Integration tests (env.test.json)
+The tests in `test/integration` run against a hosted Supabase test project. Use a separate project, never the real one.
+1. Copy `env.test.example.json` to `env.test.json` at the repo root. It is git-ignored.
+2. Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` from the test project. The service role key bypasses RLS, so keep it out of the app and out of git.
+3. Link the CLI to the test project: `npx supabase link --project-ref <test-project-ref>`. Run `npx supabase login` once before this. `supabase/config.jsonc` is committed, so `init` is not needed. Check which project is linked before you continue, because `db push` changes whatever project is linked, and pushing to the real project is a mistake.
+4. Push the migrations: `npx supabase db push --remote`. Without `--remote`, CLI v3 targets a local Docker database.
+5. Run `flutter test test/integration --concurrency=1`. They carry the `integration` tag, so `flutter test -t integration --concurrency=1` also works. Keep `--concurrency=1`: `fixture_test` inserts pharmacists and products, and the catalog suite counts them when the two run in parallel.
+6. For unit tests only, run `flutter test --exclude-tags integration`. A plain `flutter test` also runs the integration files in parallel when `env.test.json` exists.
+
+Without `env.test.json` the tests skip.
+
+The catalog suite seeds the `SeedIds` fixtures and expects exactly 4 active pharmacists and 25 visible products. If an interrupted run leaves extra pharmacists or products behind, the pharmacist and paging tests fail. Delete the rows whose ids are not in `SeedIds` from the test project, then run again.
 
 ## Troubleshooting
 
@@ -152,6 +170,7 @@ Notes:
 | Emulator shows a black screen or crashes | `emulator -avd pixel8 -gpu swiftshader_indirect` |
 | Emulator very slow, "x86 emulation requires hardware acceleration" | Step 5 isn't done (BIOS VT-x or HypervisorPlatform), or you didn't reboot |
 | Gradle error about the Java version | `flutter config --jdk-dir "<path to jdk-17>"` |
+| `npx.ps1 cannot be loaded because running scripts is disabled` | Use `npx.cmd`, or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once |
 | `flutter` not recognized | Reopen the terminal. Check PATH from step 4. |
 | Emulator can't reach the internet | Cold boot it: `emulator -avd pixel8 -no-snapshot-load` |
 | `Timeout of 120000 reached waiting for exclusive access` | Another build is still downloading Gradle. Wait for it to finish, or run `cd android; .\gradlew --stop` and run again. |
