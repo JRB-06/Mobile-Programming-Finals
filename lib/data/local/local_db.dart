@@ -15,8 +15,14 @@ class LocalDb {
         file,
         options: OpenDatabaseOptions(
           // A new table needs a version bump and an onUpgrade, not only an edit to onCreate.
-          version: 1,
-          onCreate: (db, _) => _createCache(db),
+          version: 2,
+          onCreate: (db, _) async {
+            await _createCache(db);
+            await _createCartTables(db);
+          },
+          onUpgrade: (db, from, _) async {
+            if (from < 2) await _createCartTables(db);
+          },
         ),
       ),
     );
@@ -34,6 +40,18 @@ class LocalDb {
     await db.execute(
       'CREATE TABLE IF NOT EXISTS cached_categories '
       '(id TEXT PRIMARY KEY, json TEXT NOT NULL)',
+    );
+  }
+
+  /// line_json is the last live CartLine data, so the Cart can show offline.
+  static Future<void> _createCartTables(Database db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS cart_items (variant_id TEXT PRIMARY KEY, '
+      'qty INTEGER NOT NULL, added_at INTEGER NOT NULL, line_json TEXT)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS cached_settings (id INTEGER PRIMARY KEY '
+      'CHECK (id = 1), shipping_fee INTEGER NOT NULL)',
     );
   }
 

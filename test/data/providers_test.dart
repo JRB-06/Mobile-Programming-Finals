@@ -17,6 +17,7 @@ import 'package:los_pollos_hermanos/data/providers.dart';
 import 'package:los_pollos_hermanos/data/repositories.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
 import 'package:los_pollos_hermanos/models/app_user.dart';
 

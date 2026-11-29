@@ -82,7 +82,8 @@ Supabase: Auth (email, Google) · PostgREST + RPC · Storage
 - **IDs:** `uuid` everywhere. `orders.id` is generated in the app.
 
 ### Local (sqflite, `app.db`, version-numbered `onUpgrade`)
-- `cart_items(variant_id pk, qty, added_at)`
+- `cart_items(variant_id pk, qty, added_at, line_json)`: `line_json` is the last live line data, so the Cart shows offline
+- `cached_settings(id = 1, shipping_fee)`: last-known Shipping Fee in centavos, for the offline quote
 - `cached_product_cards(key pk, json, cached_at)`
 - `cached_pharmacists(key pk, json, cached_at)`
 - `cached_categories(id pk, json)`

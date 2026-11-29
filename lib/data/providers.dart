@@ -16,6 +16,7 @@ import 'fake/fake_store.dart';
 import 'local/local_db.dart';
 import 'repositories.dart';
 import 'supabase/supabase_auth_repository.dart';
+import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
 import 'supabase/supabase_repositories.dart';
 
@@ -63,7 +64,10 @@ final catalogRepositoryProvider = Provider<CatalogRepository>(
 final cartRepositoryProvider = Provider<CartRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCartRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCartRepository(),
+      : SupabaseCartRepository(
+          ref.watch(supabaseClientProvider),
+          ref.watch(localDbProvider),
+        ),
 );
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>(

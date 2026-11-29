@@ -9,6 +9,7 @@ import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 import 'package:los_pollos_hermanos/data/local/local_db.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -44,7 +45,7 @@ Future<ContractEnv> _makeEnv() async {
   return ContractEnv(
     auth: auth,
     catalog: SupabaseCatalogRepository(client, db),
-    cart: SupabaseCartRepository(),
+    cart: SupabaseCartRepository(client, db),
     checkout: SupabaseCheckoutRepository(),
     orders: SupabaseOrderRepository(),
     account: SupabaseAccountRepository(),

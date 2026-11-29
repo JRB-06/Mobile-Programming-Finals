@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:http/http.dart' show ClientException;
 import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -14,17 +12,10 @@ import '../../models/pharmacist.dart';
 import '../../models/product.dart';
 import '../../models/review.dart';
 import '../local/local_db.dart';
+import 'supabase_call.dart';
 import '../repositories.dart';
 
-typedef _Row = Map<String, dynamic>;
-
-/// A half-open connection must still reach the cache.
-const _readTimeout = Duration(seconds: 10);
-
-final _uuid = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-  caseSensitive: false,
-);
+typedef _Row = JsonRow;
 
 /// Cache key for one page of pharmacists or products (`filter` is null for pharmacists).
 @visibleForTesting
@@ -74,7 +65,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
             .order('name')
             .order('id')
             .range(page * pageSize, page * pageSize + pageSize)
-            .retry(enabled: false, requestTimeout: _readTimeout);
+            .retry(enabled: false, requestTimeout: readTimeout);
       },
     );
   }
@@ -120,14 +111,14 @@ class SupabaseCatalogRepository implements CatalogRepository {
             .order('created_at', ascending: false)
             .order('id', ascending: false)
             .range(page * pageSize, page * pageSize + pageSize)
-            .retry(enabled: false, requestTimeout: _readTimeout);
+            .retry(enabled: false, requestTimeout: readTimeout);
       },
     );
   }
 
   // Reads skip postgrest's backoff retry (7s) so an offline call reaches the cache at once.
   @override
-  Future<ProductDetail> getProduct(String productId) => _guard(() async {
+  Future<ProductDetail> getProduct(String productId) => guardCall(() async {
     _requireUuid(productId);
     final card = await _visibleCard(productId);
     final extra = await _client
@@ -141,7 +132,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
         .order('sort_order', referencedTable: 'product_images')
         .order('id', referencedTable: 'product_images')
         .single()
-        .retry(enabled: false, requestTimeout: _readTimeout);
+        .retry(enabled: false, requestTimeout: readTimeout);
     return ProductDetail.fromJson({
       ..._cardJson(card),
       'description': extra['description'],
@@ -156,7 +147,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
   @override
   Future<Page<Review>> productReviews(String productId, {int page = 0}) {
     page = page < 0 ? 0 : page;
-    return _guard(() async {
+    return guardCall(() async {
       _requireUuid(productId);
       await _visibleCard(productId);
       final rows = await _client
@@ -166,19 +157,19 @@ class SupabaseCatalogRepository implements CatalogRepository {
           .order('created_at', ascending: false)
           .order('id', ascending: false)
           .range(page * pageSize, page * pageSize + pageSize)
-          .retry(enabled: false, requestTimeout: _readTimeout);
+          .retry(enabled: false, requestTimeout: readTimeout);
       return _toPage(rows, page, Review.fromJson);
     });
   }
 
   @override
-  Future<List<Category>> categories() => _guard(
+  Future<List<Category>> categories() => guardCall(
     () async {
       final rows = await _client
           .from('categories')
           .select()
           .order('name')
-          .retry(enabled: false, requestTimeout: _readTimeout);
+          .retry(enabled: false, requestTimeout: readTimeout);
       final list = rows.map(Category.fromJson).toList();
       try {
         await _local.db.transaction((txn) async {
@@ -211,7 +202,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
         .select()
         .eq('id', id)
         .maybeSingle()
-        .retry(enabled: false, requestTimeout: _readTimeout);
+        .retry(enabled: false, requestTimeout: readTimeout);
     if (card == null) throw UnavailableException(id);
     return card;
   }
@@ -223,7 +214,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
     required T Function(_Row) fromJson,
     required _Row Function(T) toJson,
     required Future<List<_Row>> Function() fetch,
-  }) => _guard(
+  }) => guardCall(
     () async {
       final result = _toPage(await fetch(), page, fromJson);
       // shortcut: one row per distinct query and page, kept until sign-out. Prune by cached_at if it grows.
@@ -273,46 +264,10 @@ class SupabaseCatalogRepository implements CatalogRepository {
   };
 
   /// image_url holds a Storage path in the product-images bucket; seed rows hold full URLs.
-  String? _url(String? path) => path == null || path.startsWith('http')
-      ? path
-      : _client.storage.from('product-images').getPublicUrl(path);
-
-  /// Runs [body]. On a network failure returns [fallback]'s cached value, else OfflineException.
-  Future<T> _guard<T>(
-    Future<T> Function() body, {
-    Future<T?> Function()? fallback,
-  }) async {
-    try {
-      return await body();
-    } catch (e) {
-      if (e is AppException) rethrow;
-      if (_isNetwork(e)) {
-        T? cached;
-        try {
-          cached = await fallback?.call();
-        } catch (_) {
-          // A stale or corrupt cache row counts as a miss.
-        }
-        if (cached != null) return cached;
-        throw const OfflineException();
-      }
-      if (e is PostgrestException &&
-          (e.code == '42501' || e.code == '401' || e.code == '403')) {
-        throw const PermissionException();
-      }
-      throw UnknownException(e);
-    }
-  }
-
-  bool _isNetwork(Object e) =>
-      e is SocketException ||
-      e is HandshakeException ||
-      e is TimeoutException ||
-      e is ClientException ||
-      // An expired token is refreshed before each request; offline that fails first.
-      e is AuthRetryableFetchException;
+  String? _url(String? path) =>
+      path == null ? null : publicImageUrl(_client, path);
 
   void _requireUuid(String id) {
-    if (!_uuid.hasMatch(id)) throw UnavailableException(id);
+    if (!isUuid(id)) throw UnavailableException(id);
   }
 }
