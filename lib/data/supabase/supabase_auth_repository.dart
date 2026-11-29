@@ -7,6 +7,7 @@ import '../../core/app_exception.dart';
 import '../../models/app_user.dart';
 import '../local/local_db.dart';
 import '../repositories.dart';
+import 'supabase_call.dart';
 
 /// Deep link the OAuth, confirmation and reset emails return to. Must match
 /// the intent-filter in AndroidManifest.xml and the Supabase redirect URLs.
@@ -78,7 +79,7 @@ class SupabaseAuthRepository implements AuthRepository {
           .eq('id', user.id)
           .listen((rows) {
             try {
-              if (rows.isNotEmpty) emit(_toUser(rows.first, user));
+              if (rows.isNotEmpty) emit(appUserFromRow(rows.first, user));
             } catch (e, s) {
               fail(e, s);
             }
@@ -88,13 +89,15 @@ class SupabaseAuthRepository implements AuthRepository {
     out = StreamController<AppUser?>(
       onListen: () {
         attach();
-        authSub = _auth.onAuthStateChange.listen((_) {
-          if (_auth.currentUser?.id != uid) attach();
-        },
-            // A failed background refresh must not replace a user already shown.
-            onError: (Object e, StackTrace s) {
-              if (last == null) fail(e, s);
-            });
+        authSub = _auth.onAuthStateChange.listen(
+          (_) {
+            if (_auth.currentUser?.id != uid) attach();
+          },
+          // A failed background refresh must not replace a user already shown.
+          onError: (Object e, StackTrace s) {
+            if (last == null) fail(e, s);
+          },
+        );
       },
       onCancel: () async {
         await authSub?.cancel();
@@ -103,16 +106,6 @@ class SupabaseAuthRepository implements AuthRepository {
     );
     return out.stream;
   }
-
-  AppUser _toUser(Map<String, dynamic> row, User user) => AppUser(
-    id: user.id,
-    email: user.email ?? '',
-    fullName: row['full_name'] as String? ?? '',
-    phone: row['phone'] as String?,
-    avatarUrl: row['avatar_url'] as String?,
-    role: UserRole.fromDb(row['role'] as String),
-    isBanned: row['is_banned'] as bool? ?? false,
-  );
 
   @override
   Future<void> signUp({

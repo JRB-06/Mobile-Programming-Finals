@@ -5,8 +5,19 @@ import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_exception.dart';
+import '../../models/app_user.dart';
 
 typedef JsonRow = Map<String, dynamic>;
+
+AppUser appUserFromRow(Map<String, dynamic> row, User user) => AppUser(
+  id: user.id,
+  email: user.email ?? '',
+  fullName: row['full_name'] as String? ?? '',
+  phone: row['phone'] as String?,
+  avatarUrl: row['avatar_url'] as String?,
+  role: UserRole.fromDb(row['role'] as String),
+  isBanned: row['is_banned'] as bool? ?? false,
+);
 
 /// A half-open connection must still reach the cache.
 const readTimeout = Duration(seconds: 10);

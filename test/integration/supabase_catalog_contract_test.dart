@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:los_pollos_hermanos/core/app_exception.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 import 'package:los_pollos_hermanos/data/local/local_db.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_account_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
@@ -37,7 +38,7 @@ Future<(ContractEnv, SupabaseClient, LocalDb)> _make() async {
       cart: SupabaseCartRepository(client, db),
       checkout: SupabaseCheckoutRepository(),
       orders: SupabaseOrderRepository(),
-      account: SupabaseAccountRepository(),
+      account: SupabaseAccountRepository(client),
       inventory: SupabaseInventoryRepository(),
       admin: SupabaseAdminRepository(),
     ),

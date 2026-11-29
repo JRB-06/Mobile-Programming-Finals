@@ -13,12 +13,6 @@ class SupabaseOrderRepository implements OrderRepository {
       throw UnimplementedError('SupabaseOrderRepository: issue #10+');
 }
 
-class SupabaseAccountRepository implements AccountRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('SupabaseAccountRepository: issue #10+');
-}
-
 class SupabaseInventoryRepository implements InventoryRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) =>

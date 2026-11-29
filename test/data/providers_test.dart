@@ -15,6 +15,7 @@ import 'package:los_pollos_hermanos/data/fake/fake_inventory_repository.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_order_repository.dart';
 import 'package:los_pollos_hermanos/data/providers.dart';
 import 'package:los_pollos_hermanos/data/repositories.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_account_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
