@@ -17,8 +17,6 @@ import 'fake_seed.dart';
 /// order item id; the Supabase table has `reviews.order_item_id`).
 typedef StoredReview = ({Review review, String orderItemId});
 
-const pageSize = 20;
-
 /// Slice of [all] for [page] (0-based), 20 per page, like the real backend.
 Page<T> paginate<T>(List<T> all, int page) {
   page = page < 0 ? 0 : page;

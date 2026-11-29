@@ -2,58 +2,29 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:los_pollos_hermanos/core/app_exception.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 import 'package:los_pollos_hermanos/data/local/local_db.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../contract/auth_contract.dart';
 import '../contract/contract_env.dart';
+import 'supabase_env.dart';
 import 'test_backend.dart';
 
-/// PKCE needs somewhere to keep its code verifier; memory keeps nothing on disk.
-class _MemoryStorage extends GotrueAsyncStorage {
-  final _m = <String, String>{};
-  @override
-  Future<String?> getItem({required String key}) async => _m[key];
-  @override
-  Future<void> removeItem({required String key}) async => _m.remove(key);
-  @override
-  Future<void> setItem({required String key, required String value}) async =>
-      _m[key] = value;
-}
-
-late String _url;
-late String _anonKey;
-late SupabaseClient _service;
-
-SupabaseClient _anon() => SupabaseClient(
-  _url,
-  _anonKey,
-  authOptions: AuthClientOptions(
-    autoRefreshToken: false,
-    pkceAsyncStorage: _MemoryStorage(),
-  ),
-);
-
+late SupabaseEnv _env;
 final _clients = <SupabaseClient>[];
 final _repos = <SupabaseAuthRepository>[];
 final _dbs = <LocalDb>[];
 
 Future<(SupabaseAuthRepository, LocalDb)> _repo() async {
-  sqfliteFfiInit();
-  final db = await LocalDb.open(
-    path: inMemoryDatabasePath,
-    factory: databaseFactoryFfi,
-  );
-  final client = _anon();
+  final db = await openMemoryDb();
+  final client = _env.anon();
   final repo = SupabaseAuthRepository(client, db);
   _clients.add(client);
   _repos.add(repo);
@@ -67,10 +38,12 @@ final _madeByTests = RegExp(
 );
 
 Future<ContractEnv> _makeEnv() async {
-  final (auth, _) = await _repo();
+  final (auth, db) = await _repo();
+  final client = _env.anon();
+  _clients.add(client);
   return ContractEnv(
     auth: auth,
-    catalog: SupabaseCatalogRepository(),
+    catalog: SupabaseCatalogRepository(client, db),
     cart: SupabaseCartRepository(),
     checkout: SupabaseCheckoutRepository(),
     orders: SupabaseOrderRepository(),
@@ -81,21 +54,10 @@ Future<ContractEnv> _makeEnv() async {
 }
 
 Future<List<User>> _testUsers({bool Function(String email)? where}) async {
-  final users = await _service.auth.admin.listUsers(perPage: 1000);
+  final users = await _env.users();
   return users
       .where((u) => (where ?? _madeByTests.hasMatch)(u.email ?? ''))
       .toList();
-}
-
-Future<String> _createUser(String email, {required bool confirmed}) async {
-  final res = await _service.auth.admin.createUser(
-    AdminUserAttributes(
-      email: email,
-      password: SeedIds.password,
-      emailConfirm: confirmed,
-    ),
-  );
-  return res.user!.id;
 }
 
 void main() {
@@ -103,23 +65,20 @@ void main() {
 
   setUpAll(() async {
     if (skip != null) return;
-    final env =
-        jsonDecode(await File(TestBackend.envFile).readAsString())
-            as Map<String, dynamic>;
-    _url = env['SUPABASE_URL'] as String;
-    _anonKey = env['SUPABASE_ANON_KEY'] as String;
-    _service = SupabaseClient(
-      _url,
-      env['SUPABASE_SERVICE_ROLE_KEY'] as String,
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
-    );
+    _env = await SupabaseEnv.load();
     const seeded = {SeedIds.customerEmail, SeedIds.bannedEmail};
     for (final u in await _testUsers(where: seeded.contains)) {
-      await _service.auth.admin.deleteUser(u.id);
+      await _env.service.auth.admin.deleteUser(u.id);
     }
-    await _createUser(SeedIds.customerEmail, confirmed: true);
-    final bannedId = await _createUser(SeedIds.bannedEmail, confirmed: true);
-    await _service.from('profiles').update({'is_banned': true}).eq('id', bannedId);
+    await _env.createUser(SeedIds.customerEmail, confirmed: true);
+    final bannedId = await _env.createUser(
+      SeedIds.bannedEmail,
+      confirmed: true,
+    );
+    await _env.service
+        .from('profiles')
+        .update({'is_banned': true})
+        .eq('id', bannedId);
   });
 
   tearDownAll(() async {
@@ -134,17 +93,18 @@ void main() {
       await d.close();
     }
     for (final u in await _testUsers()) {
-      await _service.auth.admin.deleteUser(u.id);
+      await _env.service.auth.admin.deleteUser(u.id);
     }
-    await _service.dispose();
+    await _env.dispose();
   });
 
   group('SupabaseAuthRepository', () {
     authContract(_makeEnv);
 
     test('an unconfirmed user gets EmailNotConfirmedException', () async {
-      final email = 'unconfirmed.${DateTime.now().microsecondsSinceEpoch}@pollos.test';
-      await _createUser(email, confirmed: false);
+      final email =
+          'unconfirmed.${DateTime.now().microsecondsSinceEpoch}@pollos.test';
+      await _env.createUser(email, confirmed: false);
       final (auth, _) = await _repo();
       await expectLater(
         auth.signIn(email, SeedIds.password),
@@ -156,9 +116,11 @@ void main() {
       final (auth, _) = await _repo();
       await auth.signIn(SeedIds.customerEmail, SeedIds.password);
       addTearDown(auth.signOut);
-      final id = (await _testUsers(where: (e) => e == SeedIds.customerEmail)).single.id;
+      final id = (await _testUsers(where: (e) => e == SeedIds.customerEmail))
+          .single
+          .id;
       Future<void> setBanned(bool v) =>
-          _service.from('profiles').update({'is_banned': v}).eq('id', id);
+          _env.service.from('profiles').update({'is_banned': v}).eq('id', id);
       addTearDown(() => setBanned(false));
 
       final it = StreamIterator(auth.watchUser());

@@ -16,6 +16,7 @@ import 'fake/fake_store.dart';
 import 'local/local_db.dart';
 import 'repositories.dart';
 import 'supabase/supabase_auth_repository.dart';
+import 'supabase/supabase_catalog_repository.dart';
 import 'supabase/supabase_repositories.dart';
 
 const useFakeData = bool.fromEnvironment('FAKE_DATA');
@@ -53,7 +54,10 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 final catalogRepositoryProvider = Provider<CatalogRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCatalogRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCatalogRepository(),
+      : SupabaseCatalogRepository(
+          ref.watch(supabaseClientProvider),
+          ref.watch(localDbProvider),
+        ),
 );
 
 final cartRepositoryProvider = Provider<CartRepository>(

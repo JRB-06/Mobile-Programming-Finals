@@ -54,7 +54,7 @@ Future<List<Category>> categories();
 `Pharmacist`: id, name, photoUrl, specialty?, archived. `PharmacistInput(id?, name, photoUrl, specialty?)`: `id` null means create, otherwise update. `ProductFilter`: pharmacistId?, categoryId?, tier?, sort (newest / priceAsc / priceDesc / rating). Pages hold 20 items.
 `ProductCard`: id, name, imageUrl, categoryName, pharmacistId, pharmacistName, minPrice, maxPrice, bestTier, inStock, rating, reviewCount.
 `ProductDetail`: the `ProductCard` fields plus description, pharmacistPhotoUrl and Variants.
-Cached in sqflite: pharmacist directory pages, search pages and categories. Archived Pharmacists, Products and Variants never appear.
+Cached in sqflite: pharmacist directory pages, search pages and categories. Product detail and Reviews are not cached, so offline `getProduct` and `productReviews` throw `OfflineException`. Archived Pharmacists, Products and Variants never appear.
 
 ### CartRepository (local only)
 ```dart

@@ -1,12 +1,6 @@
 // shortcut: stubs until issue #7 (fakes) / #10+ (Supabase) fill them in.
 import '../repositories.dart';
 
-class SupabaseCatalogRepository implements CatalogRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('SupabaseCatalogRepository: issue #10+');
-}
-
 class SupabaseCartRepository implements CartRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
