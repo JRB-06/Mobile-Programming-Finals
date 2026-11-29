@@ -148,8 +148,8 @@ Notes:
 The tests in `test/integration` run against a hosted Supabase test project. Use a separate project, never the real one.
 1. Copy `env.test.example.json` to `env.test.json` at the repo root. It is git-ignored.
 2. Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` from the test project. The service role key bypasses RLS, so keep it out of the app and out of git.
-3. Link the CLI to the test project: `npx supabase link --project-ref <test-project-ref>`. If `supabase/config.toml` is missing, run `npx supabase init` first. Check which project is linked before you continue, because `db push` changes whatever project is linked, and pushing to the real project is a mistake.
-4. Push the migrations: `npx supabase db push`.
+3. Link the CLI to the test project: `npx supabase link --project-ref <test-project-ref>`. Run `npx supabase login` once before this. `supabase/config.jsonc` is committed, so `init` is not needed. Check which project is linked before you continue, because `db push` changes whatever project is linked, and pushing to the real project is a mistake.
+4. Push the migrations: `npx supabase db push --remote`. Without `--remote`, CLI v3 targets a local Docker database.
 5. Run `flutter test test/integration`. They carry the `integration` tag, so `flutter test -t integration` also works.
 
 Without `env.test.json` the tests skip.
@@ -162,6 +162,7 @@ Without `env.test.json` the tests skip.
 | Emulator shows a black screen or crashes | `emulator -avd pixel8 -gpu swiftshader_indirect` |
 | Emulator very slow, "x86 emulation requires hardware acceleration" | Step 5 isn't done (BIOS VT-x or HypervisorPlatform), or you didn't reboot |
 | Gradle error about the Java version | `flutter config --jdk-dir "<path to jdk-17>"` |
+| `npx.ps1 cannot be loaded because running scripts is disabled` | Use `npx.cmd`, or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once |
 | `flutter` not recognized | Reopen the terminal. Check PATH from step 4. |
 | Emulator can't reach the internet | Cold boot it: `emulator -avd pixel8 -no-snapshot-load` |
 | `Timeout of 120000 reached waiting for exclusive access` | Another build is still downloading Gradle. Wait for it to finish, or run `cd android; .\gradlew --stop` and run again. |
