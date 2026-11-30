@@ -75,10 +75,12 @@ void inventoryPharmacistCategoryContract(EnvFactory makeEnv) {
       await env.signInAs(SeedIds.adminEmail);
       // Seed-dependent: the Supabase seed (#19) must match the Fake seed.
       final active = await env.inventory.pharmacists();
+      // Demo rows may share the project: judge only the fixtures.
       expect(
-        active.items.map((p) => p.id),
+        active.items.map((p) => p.id).where(SeedIds.pharmacistIds.contains),
         unorderedEquals(SeedIds.pharmacistIds),
       );
+      expect(active.items.every((p) => !p.archived), isTrue);
       final all = await env.inventory.pharmacists(includeArchived: true);
       expect(
         all.items.map((p) => p.id),

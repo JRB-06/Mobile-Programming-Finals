@@ -160,7 +160,12 @@ The tests in `test/integration` run against a hosted Supabase test project. Use 
 
 Without `env.test.json` the tests skip.
 
-The catalog suite seeds the `SeedIds` fixtures and expects exactly 4 active pharmacists and 25 visible products. If an interrupted run leaves extra pharmacists or products behind, the pharmacist and paging tests fail. Delete the rows whose ids are not in `SeedIds` from the test project, then run again.
+The catalog suite seeds the `SeedIds` fixtures and checks only those rows, so the demo data can share the project. Paging expects all 25 visible fixtures and at most 40 products in total. The inventory suite deletes every pharmacist, category and product that is neither a fixture nor a demo row (matched by name from `docs/mock-data`). Run the integration tests with `-j 1` (same as `--concurrency=1`): the files share one project and fail when they run in parallel.
+
+## 12. Demo data (seed tool)
+`dart run tool/seed.dart` loads `docs/mock-data/*.csv` into the project, including the Admin `admin@lospollos.test`. It reads `env.test.json` by default; pass `--env <file>` for another project. A second run adds nothing and resets the seeded Orders to their CSV status.
+
+Never put `SUPABASE_SERVICE_ROLE_KEY` in `env.json`: that file goes to `--dart-define-from-file`, so the key would ship inside the app.
 
 ## Troubleshooting
 

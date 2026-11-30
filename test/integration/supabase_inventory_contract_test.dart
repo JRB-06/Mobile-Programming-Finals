@@ -24,6 +24,7 @@ import 'package:los_pollos_hermanos/models/inventory.dart';
 import 'package:los_pollos_hermanos/models/product.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../tool/seed_csv.dart';
 import '../contract/contract_env.dart';
 import '../contract/inventory_contract.dart';
 import 'catalog_seed.dart';
@@ -65,16 +66,48 @@ Future<(ContractEnv, SupabaseClient)> _makeWithClient() async {
 
 Future<ContractEnv> _make() async => (await _makeWithClient()).$1;
 
-/// Deletes pharmacists, categories, products and variants the tests created; the catalog suite asserts exact seed ids.
+/// Deletes pharmacists, categories, products and variants the tests created.
+/// Keeps the fixture ids and the demo rows from docs/mock-data (matched by name).
 Future<void> _cleanStrays() async {
   final seed = FakeStore.seeded(latency: Duration.zero);
+  Future<List<String>> demoIds(String table, String csv, String col) async {
+    final names = [
+      for (final r in parseCsv(
+        File('docs/mock-data/$csv.csv').readAsStringSync(),
+      ))
+        r[col]!,
+    ];
+    final rows = await _env.service
+        .from(table)
+        .select('id')
+        .inFilter('name', names);
+    return [for (final r in rows) r['id'] as String];
+  }
+
+  final demoProducts = await demoIds('products', 'products', 'name');
+  final demoVariants = demoProducts.isEmpty
+      ? <String>[]
+      : [
+          for (final r
+              in await _env.service
+                  .from('product_variants')
+                  .select('id')
+                  .inFilter('product_id', demoProducts))
+            r['id'] as String,
+        ];
   Future<void> clean(String table, Iterable<String> keep) =>
       _env.service.from(table).delete().not('id', 'in', '(${keep.join(',')})');
   // Products first: they reference pharmacists and categories. Variants and images cascade.
-  await clean('products', seed.products.keys);
-  await clean('product_variants', seed.variants.keys);
-  await clean('pharmacists', seed.pharmacists.keys);
-  await clean('categories', seed.categories.keys);
+  await clean('products', [...seed.products.keys, ...demoProducts]);
+  await clean('product_variants', [...seed.variants.keys, ...demoVariants]);
+  await clean('pharmacists', [
+    ...seed.pharmacists.keys,
+    ...await demoIds('pharmacists', 'pharmacists', 'name'),
+  ]);
+  await clean('categories', [
+    ...seed.categories.keys,
+    ...await demoIds('categories', 'categories', 'name'),
+  ]);
   await _env.service
       .from('product_images')
       .delete()
@@ -250,8 +283,16 @@ void main() {
             .select('path')
             .eq('product_id', product.id);
         expect(imgs.map((r) => r['path']), unorderedEquals(product.images));
-        final count = await _env.service.from('products').select('id');
-        expect(count, hasLength(seed.products.length));
+        // Demo rows share the project: check the fixtures are intact and nothing was added.
+        final all = await _env.service.from('products').select('id, name');
+        expect(
+          all.map((r) => r['id']).where(seed.products.containsKey),
+          hasLength(seed.products.length),
+        );
+        expect(
+          all.where((r) => ['Sneaky', 'Hacked'].contains(r['name'])),
+          isEmpty,
+        );
       },
     );
 
@@ -414,13 +455,22 @@ void main() {
 
       final seed = FakeStore.seeded(latency: Duration.zero);
       final ph = await _env.service.from('pharmacists').select();
-      expect(ph.map((r) => r['id']), unorderedEquals(seed.pharmacists.keys));
+      // Demo rows share the project: fixtures intact, nothing added.
+      expect(
+        ph.map((r) => r['id']).where(seed.pharmacists.containsKey),
+        unorderedEquals(seed.pharmacists.keys),
+      );
+      expect(ph.where((r) => r['name'] == 'Sneaky'), isEmpty);
       expect(
         ph.firstWhere((r) => r['id'] == SeedIds.pharmacistId)['name'],
         seed.pharmacists[SeedIds.pharmacistId]!.name,
       );
       final cs = await _env.service.from('categories').select();
-      expect(cs.map((r) => r['id']), unorderedEquals(seed.categories.keys));
+      expect(
+        cs.map((r) => r['id']).where(seed.categories.containsKey),
+        unorderedEquals(seed.categories.keys),
+      );
+      expect(cs.where((r) => r['name'] == 'Sneaky'), isEmpty);
       expect(
         cs.firstWhere((r) => r['id'] == SeedIds.unusedCategoryId)['name'],
         seed.categories[SeedIds.unusedCategoryId]!.name,

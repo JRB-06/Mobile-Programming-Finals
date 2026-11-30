@@ -3,6 +3,7 @@ import 'package:los_pollos_hermanos/core/app_exception.dart';
 import 'package:los_pollos_hermanos/core/money.dart';
 import 'package:los_pollos_hermanos/core/tier.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
+import 'package:los_pollos_hermanos/data/fake/fake_store.dart';
 import 'package:los_pollos_hermanos/data/repositories.dart';
 import 'package:los_pollos_hermanos/models/page.dart';
 import 'package:los_pollos_hermanos/models/product.dart';
@@ -52,8 +53,9 @@ void catalogContract(EnvFactory makeEnv) {
     test('pharmacists lists only non-archived pharmacists', () async {
       final c = await _catalog(makeEnv);
       final page = await c.pharmacists();
+      // Other rows (demo data) may share the project; judge only the fixtures.
       expect(
-        page.items.map((p) => p.id),
+        page.items.map((p) => p.id).where(SeedIds.pharmacistIds.contains),
         unorderedEquals(SeedIds.pharmacistIds),
       );
       expect(page.items.every((p) => !p.archived), isTrue);
@@ -149,16 +151,22 @@ void catalogContract(EnvFactory makeEnv) {
 
     test('paging: 20 with hasMore, then the remaining 5', () async {
       final c = await _catalog(makeEnv);
+      // Demo rows may add products beyond the fixtures, but not a third page.
+      final all = await _allProducts(c);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      expect(
+        all.where((p) => fixtureIds.contains(p.id)),
+        hasLength(SeedIds.visibleProductCount),
+      );
+      final total = all.length;
+      expect(total, lessThanOrEqualTo(40));
       final first = await c.searchProducts();
       expect(first.items, hasLength(20));
       expect(first.hasMore, isTrue);
       final second = await c.searchProducts(page: 1);
-      expect(second.items, hasLength(SeedIds.visibleProductCount - 20));
+      expect(second.items, hasLength(total - 20));
       expect(second.hasMore, isFalse);
-      expect(
-        {...first.items, ...second.items}.length,
-        SeedIds.visibleProductCount,
-      );
+      expect({...first.items, ...second.items}.length, total);
     });
 
     test('sort priceAsc and rating', () async {
@@ -177,7 +185,11 @@ void catalogContract(EnvFactory makeEnv) {
         c,
         filter: const ProductFilter(sort: ProductSort.rating),
       );
-      expect(byRating.first.id, SeedIds.reviewedProductId);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      expect(
+        byRating.firstWhere((p) => fixtureIds.contains(p.id)).id,
+        SeedIds.reviewedProductId,
+      );
     });
 
     test('archived pharmacist and archived product never appear', () async {

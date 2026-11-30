@@ -66,6 +66,7 @@ dev_dependencies:
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   mocktail: ^1.0.5
+  supabase: ^2.16.5
   sqflite_common_ffi: ^2.4.7
 
 # For information on the generic Dart part of this file, see the
