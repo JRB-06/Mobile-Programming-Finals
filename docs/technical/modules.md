@@ -122,7 +122,7 @@ Future<ManagedProduct> saveProduct(ProductInput p);
 Future<void> setArchived(String productId, bool archived);
 Future<void> deleteProduct(String productId);   // throws HasOrdersException; archive instead
 Future<List<LowStockVariant>> lowStock();       // non-archived variants with stock <= 5
-Future<Category> saveCategory(CategoryInput c);
+Future<Category> saveCategory(CategoryInput c); // a duplicate name throws ValidationException('name')
 Future<void> deleteCategory(String id);          // throws InUseException when Products use it
 ```
 

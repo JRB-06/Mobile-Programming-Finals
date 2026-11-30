@@ -16,9 +16,9 @@ File _tempFile(String name) {
     ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0]);
 }
 
-/// InventoryRepository behaviour every adapter must have (Admin only).
-void inventoryContract(EnvFactory makeEnv) {
-  group('InventoryRepository contract', () {
+/// Pharmacist and Category half of the InventoryRepository contract (Admin only).
+void inventoryPharmacistCategoryContract(EnvFactory makeEnv) {
+  group('InventoryRepository pharmacists and categories', () {
     test(
       'savePharmacist with a null id creates, with an id updates the same row',
       () async {
@@ -85,6 +85,101 @@ void inventoryContract(EnvFactory makeEnv) {
       );
     });
 
+    test('saveCategory rejects a name another category already has', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      final all = await env.catalog.categories();
+      final taken = all.firstWhere((c) => c.id == SeedIds.categoryId).name;
+      final other = all.firstWhere((c) => c.id == SeedIds.unusedCategoryId);
+      Matcher nameError() => throwsA(
+        isA<ValidationException>().having((e) => e.field, 'field', 'name'),
+      );
+      await expectLater(
+        env.inventory.saveCategory(CategoryInput(name: taken)),
+        nameError(),
+      );
+      await expectLater(
+        env.inventory.saveCategory(CategoryInput(id: other.id, name: taken)),
+        nameError(),
+      );
+      // Saving a category under its own name is not a duplicate.
+      await env.inventory.saveCategory(
+        CategoryInput(id: other.id, name: other.name),
+      );
+    });
+
+    test('saveCategory creates, then renames the same id', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      final created = await env.inventory.saveCategory(
+        const CategoryInput(name: 'Drops'),
+      );
+      expect(created.id, isNotEmpty);
+      final renamed = await env.inventory.saveCategory(
+        CategoryInput(id: created.id, name: 'Eye drops'),
+      );
+      expect(renamed.id, created.id);
+      final names = (await env.catalog.categories())
+          .where((c) => c.id == created.id)
+          .map((c) => c.name);
+      expect(names, ['Eye drops']);
+    });
+
+    test('deleteCategory throws InUseException when a product uses it, and deletes an unused one', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      await expectLater(
+        env.inventory.deleteCategory(SeedIds.categoryId),
+        throwsA(isA<InUseException>()),
+      );
+      await env.inventory.deleteCategory(SeedIds.unusedCategoryId);
+      final ids = (await env.catalog.categories()).map((c) => c.id);
+      expect(ids, isNot(contains(SeedIds.unusedCategoryId)));
+    });
+
+    test('a Customer gets PermissionException from every pharmacist and category method', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      final pharmacistsBefore = (await env.catalog.pharmacists()).items
+          .map((p) => p.id)
+          .toList();
+      final calls = <String, Future<Object?> Function()>{
+        'pharmacists': () => env.inventory.pharmacists(),
+        'savePharmacist': () => env.inventory.savePharmacist(
+          const PharmacistInput(name: 'x', photoUrl: 'https://example.test/x'),
+        ),
+        'setPharmacistArchived': () => env.inventory.setPharmacistArchived(
+          SeedIds.pharmacistIds.first,
+          true,
+        ),
+        'saveCategory': () =>
+            env.inventory.saveCategory(const CategoryInput(name: 'x')),
+        'deleteCategory': () =>
+            env.inventory.deleteCategory(SeedIds.unusedCategoryId),
+      };
+      for (final e in calls.entries) {
+        await expectLater(
+          e.value(),
+          throwsA(isA<PermissionException>()),
+          reason: e.key,
+        );
+      }
+      // The denied calls changed nothing.
+      expect(
+        (await env.catalog.pharmacists()).items.map((p) => p.id),
+        unorderedEquals(pharmacistsBefore),
+      );
+      expect(
+        (await env.catalog.categories()).map((c) => c.id),
+        contains(SeedIds.unusedCategoryId),
+      );
+    });
+  });
+}
+
+/// Product half of the InventoryRepository contract (Admin only).
+void inventoryProductContract(EnvFactory makeEnv) {
+  group('InventoryRepository products', () {
     test('products hides archived ones unless includeArchived', () async {
       final env = await makeEnv();
       await env.signInAs(SeedIds.adminEmail);
@@ -466,37 +561,8 @@ void inventoryContract(EnvFactory makeEnv) {
       },
     );
 
-    test('saveCategory creates, then renames the same id', () async {
-      final env = await makeEnv();
-      await env.signInAs(SeedIds.adminEmail);
-      final created = await env.inventory.saveCategory(
-        const CategoryInput(name: 'Drops'),
-      );
-      expect(created.id, isNotEmpty);
-      final renamed = await env.inventory.saveCategory(
-        CategoryInput(id: created.id, name: 'Eye drops'),
-      );
-      expect(renamed.id, created.id);
-      final names = (await env.catalog.categories())
-          .where((c) => c.id == created.id)
-          .map((c) => c.name);
-      expect(names, ['Eye drops']);
-    });
-
-    test('deleteCategory throws InUseException when a product uses it, and deletes an unused one', () async {
-      final env = await makeEnv();
-      await env.signInAs(SeedIds.adminEmail);
-      await expectLater(
-        env.inventory.deleteCategory(SeedIds.categoryId),
-        throwsA(isA<InUseException>()),
-      );
-      await env.inventory.deleteCategory(SeedIds.unusedCategoryId);
-      final ids = (await env.catalog.categories()).map((c) => c.id);
-      expect(ids, isNot(contains(SeedIds.unusedCategoryId)));
-    });
-
     test(
-      'a Customer gets PermissionException from every inventory method',
+      'a Customer gets PermissionException from every product method',
       () async {
         final env = await makeEnv();
         await env.signInAs(SeedIds.customerEmail);
@@ -505,31 +571,16 @@ void inventoryContract(EnvFactory makeEnv) {
             .toList();
         final calls = <String, Future<Object?> Function()>{
           'products': () => env.inventory.products(),
-          'pharmacists': () => env.inventory.pharmacists(),
           'getProduct': () =>
               env.inventory.getProduct(SeedIds.unorderedProductId),
           'saveProduct': () => env.inventory.saveProduct(
             ProductInput(pharmacistId: SeedIds.pharmacistIds.first, name: 'x'),
-          ),
-          'savePharmacist': () => env.inventory.savePharmacist(
-            const PharmacistInput(
-              name: 'x',
-              photoUrl: 'https://example.test/x',
-            ),
-          ),
-          'setPharmacistArchived': () => env.inventory.setPharmacistArchived(
-            SeedIds.pharmacistIds.first,
-            true,
           ),
           'setArchived': () =>
               env.inventory.setArchived(SeedIds.unorderedProductId, true),
           'deleteProduct': () =>
               env.inventory.deleteProduct(SeedIds.unorderedProductId),
           'lowStock': () => env.inventory.lowStock(),
-          'saveCategory': () =>
-              env.inventory.saveCategory(const CategoryInput(name: 'x')),
-          'deleteCategory': () =>
-              env.inventory.deleteCategory(SeedIds.unusedCategoryId),
         };
         for (final e in calls.entries) {
           await expectLater(
@@ -550,4 +601,10 @@ void inventoryContract(EnvFactory makeEnv) {
       },
     );
   });
+}
+
+/// InventoryRepository behaviour every adapter must have (Admin only).
+void inventoryContract(EnvFactory makeEnv) {
+  inventoryPharmacistCategoryContract(makeEnv);
+  inventoryProductContract(makeEnv);
 }

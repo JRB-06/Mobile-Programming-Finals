@@ -34,7 +34,6 @@ String _like(String q) => q
     .replaceAll('*', '_');
 
 /// The PostgREST `or` filter for the pharmacist search box.
-@visibleForTesting
 String pharmacistOrFilter(String query) {
   // Inside double quotes PostgREST only treats \ and " specially.
   final v = _like(query.trim())

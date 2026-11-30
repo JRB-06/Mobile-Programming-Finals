@@ -20,6 +20,7 @@ import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
 import 'supabase/supabase_checkout_repository.dart';
+import 'supabase/supabase_inventory_repository.dart';
 import 'supabase/supabase_order_repository.dart';
 import 'supabase/supabase_repositories.dart';
 
@@ -103,7 +104,7 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeInventoryRepository(ref.watch(fakeStoreProvider))
-      : SupabaseInventoryRepository(),
+      : SupabaseInventoryRepository(ref.watch(supabaseClientProvider)),
 );
 
 final adminRepositoryProvider = Provider<AdminRepository>(

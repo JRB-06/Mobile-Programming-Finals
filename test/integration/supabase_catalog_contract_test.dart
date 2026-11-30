@@ -10,6 +10,7 @@ import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart'
 import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_checkout_repository.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_inventory_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_order_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
 import 'package:los_pollos_hermanos/models/product.dart';
@@ -42,7 +43,7 @@ Future<(ContractEnv, SupabaseClient, LocalDb)> _make() async {
       checkout: SupabaseCheckoutRepository(client, db, cart),
       orders: SupabaseOrderRepository(client),
       account: SupabaseAccountRepository(client),
-      inventory: SupabaseInventoryRepository(),
+      inventory: SupabaseInventoryRepository(client),
       admin: SupabaseAdminRepository(),
     ),
     client,

@@ -225,6 +225,12 @@ class FakeInventoryRepository implements InventoryRepository {
     if (c.id != null && !store.categories.containsKey(id)) {
       throw UnavailableException(id);
     }
+    if (store.categories.values.any((x) => x.id != id && x.name == c.name)) {
+      throw const ValidationException(
+        'name',
+        'A category with this name already exists.',
+      );
+    }
     final saved = Category(id: id, name: c.name, icon: c.icon);
     store.categories[id] = saved;
     store.notify();
