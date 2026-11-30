@@ -12,6 +12,7 @@ _Review _$ReviewFromJson(Map<String, dynamic> json) => _Review(
   rating: (json['rating'] as num).toInt(),
   comment: json['comment'] as String?,
   reviewerName: json['reviewer_name'] as String?,
+  variantLabel: json['variant_label'] as String?,
   createdAt: DateTime.parse(json['created_at'] as String),
 );
 
@@ -21,5 +22,6 @@ Map<String, dynamic> _$ReviewToJson(_Review instance) => <String, dynamic>{
   'rating': instance.rating,
   'comment': instance.comment,
   'reviewer_name': instance.reviewerName,
+  'variant_label': instance.variantLabel,
   'created_at': instance.createdAt.toIso8601String(),
 };

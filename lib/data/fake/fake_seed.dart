@@ -398,6 +398,7 @@ void seedStore(FakeStore s) {
         rating: rating,
         comment: comment,
         reviewerName: 'Cleo Customer',
+        variantLabel: s.orderItems[orderItemId]!.variantLabel,
         createdAt: DateTime.utc(2026, 11, 12),
       ),
       orderItemId: orderItemId,

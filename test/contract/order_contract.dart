@@ -14,9 +14,7 @@ Future<int> _stock(ContractEnv env, String productId, String variantId) async =>
         .stock;
 
 /// OrderRepository behaviour every adapter must have.
-/// [reviews] false skips the review tests, for adapters whose review lands in a later issue.
-void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
-  final skip = reviews ? null : 'issue #15';
+void orderContract(EnvFactory makeEnv) {
   group('OrderRepository contract', () {
     test('a Customer lists only their own Orders, newest first', () async {
       final env = await makeEnv();
@@ -170,7 +168,7 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 5),
         throwsA(isA<BannedException>()),
       );
-    }, skip: skip);
+    });
 
     test('cancelling twice fails and restores stock only once', () async {
       final env = await makeEnv();
@@ -301,7 +299,7 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
         env.orders.review(item.id, rating: 5),
         throwsA(isA<InvalidTransitionException>()),
       );
-    }, skip: skip);
+    });
 
     test('a second review on the same item throws AlreadyReviewed', () async {
       final env = await makeEnv();
@@ -319,17 +317,20 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 4),
         throwsA(isA<AlreadyReviewedException>()),
       );
-    }, skip: skip);
+    });
 
     test(
       'a review is stored: catalog rating and reviewable items update',
       () async {
         final env = await makeEnv();
         await env.signInAs(SeedIds.customerEmail);
-        final productId = (await env.orders.get(SeedIds.deliveredOrderId)).items
-            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId)
-            .productId;
+        final item = (await env.orders.get(SeedIds.deliveredOrderId)).items
+            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId);
+        final productId = item.productId;
         final before = await env.catalog.getProduct(productId);
+        final seen = (await env.catalog.productReviews(productId)).items
+            .map((r) => r.id)
+            .toSet();
         await env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 4);
         final p = await env.catalog.getProduct(productId);
         expect(p.reviewCount, before.reviewCount + 1);
@@ -344,8 +345,13 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
           (await env.orders.get(SeedIds.deliveredOrderId)).reviewableItemIds,
           isEmpty,
         );
+        expect(
+          (await env.catalog.productReviews(productId)).items
+              .firstWhere((r) => !seen.contains(r.id))
+              .variantLabel,
+          item.variantLabel,
+        );
       },
-      skip: skip,
     );
 
     test('a rating outside 1..5 throws ValidationException', () async {
@@ -363,7 +369,43 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
           ),
         );
       }
-    }, skip: skip);
+    });
+
+    test('a comment over 1000 characters throws ValidationException', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      await expectLater(
+        env.orders.review(
+          SeedIds.unreviewedDeliveredItemId,
+          rating: 5,
+          comment: 'x' * 1001,
+        ),
+        throwsA(
+          isA<ValidationException>().having((e) => e.field, 'field', 'comment'),
+        ),
+      );
+    });
+
+    for (final (input, stored) in [('   ', null), ('Nice ', 'Nice')]) {
+      test('comment "$input" is stored as $stored', () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.customerEmail);
+        final productId = (await env.orders.get(SeedIds.deliveredOrderId)).items
+            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId)
+            .productId;
+        final seen = (await env.catalog.productReviews(productId)).items
+            .map((r) => r.id)
+            .toSet();
+        await env.orders.review(
+          SeedIds.unreviewedDeliveredItemId,
+          rating: 5,
+          comment: input,
+        );
+        final mine = (await env.catalog.productReviews(productId)).items
+            .firstWhere((r) => !seen.contains(r.id));
+        expect(mine.comment, stored);
+      });
+    }
 
     test('the Admin cannot review', () async {
       final env = await makeEnv();
@@ -372,7 +414,7 @@ void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 5),
         throwsA(isA<PermissionException>()),
       );
-    }, skip: skip);
+    });
 
     test('signed out: PermissionException', () async {
       final env = await makeEnv();

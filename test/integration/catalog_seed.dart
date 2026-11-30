@@ -78,6 +78,7 @@ Future<void> seedCatalog(SupabaseEnv env) async {
         'customer_id': reviewerId,
         'rating': r.review.rating,
         'comment': r.review.comment,
+        'variant_label': r.review.variantLabel,
         'created_at': r.review.createdAt.toIso8601String(),
       },
   ]);

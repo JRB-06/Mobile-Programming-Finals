@@ -11,6 +11,7 @@ abstract class Review with _$Review {
     required int rating,
     String? comment,
     String? reviewerName,
+    String? variantLabel,
     required DateTime createdAt,
   }) = _Review;
 

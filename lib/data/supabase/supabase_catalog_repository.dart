@@ -152,7 +152,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
       await _visibleCard(productId);
       final rows = await _client
           .from('reviews')
-          .select('id, product_id, rating, comment, created_at')
+          .select('id, product_id, rating, comment, variant_label, created_at')
           .eq('product_id', productId)
           .order('created_at', ascending: false)
           .order('id', ascending: false)

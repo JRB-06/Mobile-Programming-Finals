@@ -93,9 +93,9 @@ Future<Page<Order>> list({OrderStatus? status, int page = 0});   // Customer: ow
 Future<OrderDetail> get(String orderId);       // items (with pharmacistName), address snapshot, card last4, timeline, reviewable items, customer (admin)
 Future<Order> cancel(String orderId);          // Customer before shipped, Admin before delivered; restores stock
 Future<Order> advance(String orderId);         // Admin only: the next status
-Future<void> review(String orderItemId, {required int rating, String? comment});   // Customer; delivered, once per item
+Future<void> review(String orderItemId, {required int rating, String? comment});   // Customer; delivered, once per item. The Review keeps the Variant bought (`variantLabel`)
 ```
-Errors: `InvalidTransitionException`, `AlreadyReviewedException`, `PermissionException`, `BannedException`.
+Errors: `InvalidTransitionException`, `AlreadyReviewedException`, `PermissionException`, `BannedException`, `ValidationException` (`rating`, `comment` over 1000 characters).
 
 ### AccountRepository (Customer self-service)
 ```dart

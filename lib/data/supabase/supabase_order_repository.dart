@@ -9,14 +9,26 @@ import '../../models/page.dart';
 import '../repositories.dart';
 import 'supabase_call.dart';
 
-/// Maps INVALID_TRANSITION from cancel_order / set_order_status; null for anything else.
+/// Maps INVALID_TRANSITION, BANNED, INVALID_RATING, INVALID_COMMENT and ALREADY_REVIEWED from cancel_order,
+/// set_order_status and review_order_item; null for anything else.
 /// The other codes are 42501, which guardCall already maps to PermissionException.
 AppException? orderLifecycleError(PostgrestException e) {
   final m = e.message;
   final i = m.indexOf(':');
-  return (i < 0 ? m : m.substring(0, i)) == 'INVALID_TRANSITION'
-      ? const InvalidTransitionException()
-      : null;
+  return switch (i < 0 ? m : m.substring(0, i)) {
+    'INVALID_TRANSITION' => const InvalidTransitionException(),
+    'BANNED' => const BannedException(),
+    'INVALID_RATING' => const ValidationException(
+      'rating',
+      'Pick a rating from 1 to 5.',
+    ),
+    'INVALID_COMMENT' => const ValidationException(
+      'comment',
+      'Keep your comment to 1000 characters.',
+    ),
+    'ALREADY_REVIEWED' => const AlreadyReviewedException(),
+    _ => null,
+  };
 }
 
 /// RLS scopes the reads (a Customer sees their own Orders, the Admin all); the RPCs own every write.
@@ -154,5 +166,26 @@ class SupabaseOrderRepository implements OrderRepository {
     String orderItemId, {
     required int rating,
     String? comment,
-  }) => throw UnimplementedError('OrderRepository.review: issue #15');
+  }) async {
+    _uid;
+    if (!isUuid(orderItemId)) throw const PermissionException();
+    // The RPC validates in the Fake's order; trimming here matches the Fake's trim (btrim keeps newlines).
+    return guardCall(() async {
+      try {
+        await _client
+            .rpc(
+              'review_order_item',
+              params: {
+                'order_item_id': orderItemId,
+                'rating': rating,
+                'comment': comment?.trim(),
+              },
+            )
+            .retry(enabled: false)
+            .timeout(readTimeout);
+      } on PostgrestException catch (e) {
+        throw orderLifecycleError(e) ?? e;
+      }
+    });
+  }
 }

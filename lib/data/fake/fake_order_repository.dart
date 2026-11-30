@@ -17,7 +17,8 @@ import 'fake_store.dart';
 /// - The timeline is derived from the status (paid up to the current one; a
 ///   cancelled Order shows [paid, cancelled]): the Fake keeps no history.
 /// - Banned Customers can still cancel (a ban only blocks placing and reviewing).
-/// - Review checks, in order: permission, banned, rating, delivered, once only.
+/// - Review checks, in order: permission, banned, rating, comment (1000 chars
+///   max), delivered, once only. The comment is trimmed; blank is stored as null.
 class FakeOrderRepository implements OrderRepository {
   FakeOrderRepository(this.store);
 
@@ -149,6 +150,13 @@ class FakeOrderRepository implements OrderRepository {
     if (rating < 1 || rating > 5) {
       throw const ValidationException('rating', 'Pick a rating from 1 to 5.');
     }
+    final text = comment?.trim();
+    if (text != null && text.length > 1000) {
+      throw const ValidationException(
+        'comment',
+        'Keep your comment to 1000 characters.',
+      );
+    }
     if (store.orders[item.orderId]!.status != OrderStatus.delivered) {
       throw const InvalidTransitionException();
     }
@@ -160,8 +168,9 @@ class FakeOrderRepository implements OrderRepository {
         id: const Uuid().v4(),
         productId: item.productId,
         rating: rating,
-        comment: comment,
+        comment: text == null || text.isEmpty ? null : text,
         reviewerName: user.fullName,
+        variantLabel: item.variantLabel,
         createdAt: DateTime.now().toUtc(),
       ),
       orderItemId: orderItemId,

@@ -233,6 +233,7 @@ void catalogContract(EnvFactory makeEnv) {
       final reviews = await c.productReviews(SeedIds.reviewedProductId);
       expect(reviews.items, hasLength(1));
       expect(reviews.items.single.rating, 5);
+      expect(reviews.items.single.variantLabel, '90.0% · 50ml');
     });
   });
 }

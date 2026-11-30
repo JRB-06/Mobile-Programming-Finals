@@ -76,6 +76,8 @@ String _money(Money m) => const MoneyConverter().toJson(m);
 /// The Fake seed's paid, shipped and cancelled orders under the real customer's
 /// id, and the delivered one moved over from the reviewer (seedCatalog owns it).
 Future<void> _seedOrders() async {
+  // Reviews the test customer wrote (the seed's are the reviewer's) would block deleting their items.
+  await _env.service.from('reviews').delete().eq('customer_id', _customerId);
   await seedCatalog(_env);
   final s = FakeStore.seeded(latency: Duration.zero);
   final ids = [
@@ -117,6 +119,7 @@ void main() {
 
   // The delivered order's reviews block deleting it: hand it back first.
   Future<void> cleanOrders() async {
+    await _env.service.from('reviews').delete().eq('customer_id', _customerId);
     await _env.service
         .from('orders')
         .update({'customer_id': await _env.ensureUser(reviewerEmail)})
@@ -168,6 +171,48 @@ void main() {
   });
 
   group('SupabaseOrderRepository', () {
-    orderContract(_make, reviews: false);
+    orderContract(_make);
+
+    test('a Customer cannot write reviews except through the RPC', () async {
+      final client = _env.anon();
+      _clients.add(client);
+      await client.auth.signInWithPassword(
+        email: SeedIds.customerEmail,
+        password: SeedIds.password,
+      );
+      Future<Map<String, dynamic>> seedRow() => _env.service
+          .from('reviews')
+          .select()
+          .eq('order_item_id', SeedIds.reviewedItemId)
+          .single();
+      final before = await seedRow();
+
+      await expectLater(
+        client.from('reviews').insert({
+          'order_item_id': SeedIds.unreviewedDeliveredItemId,
+          'product_id': before['product_id'],
+          'customer_id': _customerId,
+          'variant_label': 'x',
+          'rating': 5,
+        }),
+        throwsA(isA<PostgrestException>()),
+      );
+      // Revoked privileges raise, so update and delete fail rather than match no rows.
+      await expectLater(
+        client
+            .from('reviews')
+            .update({'rating': 1})
+            .eq('order_item_id', SeedIds.reviewedItemId),
+        throwsA(isA<PostgrestException>()),
+      );
+      await expectLater(
+        client
+            .from('reviews')
+            .delete()
+            .eq('order_item_id', SeedIds.reviewedItemId),
+        throwsA(isA<PostgrestException>()),
+      );
+      expect(await seedRow(), before);
+    });
   }, skip: skip);
 }

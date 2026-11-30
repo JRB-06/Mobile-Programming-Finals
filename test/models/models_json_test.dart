@@ -265,8 +265,10 @@ void main() {
       productId: 'p1',
       rating: 5,
       comment: 'ok',
+      variantLabel: 'Pharma 450',
       createdAt: DateTime.utc(2026, 11, 28),
     );
+    expect(review.toJson()['variant_label'], 'Pharma 450');
     expect(Review.fromJson(_wire(review.toJson())), review);
   });
 
