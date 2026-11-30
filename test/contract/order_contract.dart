@@ -5,19 +5,25 @@ import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 
 import 'contract_env.dart';
 
+Future<String> _myId(ContractEnv env) async =>
+    (await env.auth.watchUser().first)!.id;
+
 Future<int> _stock(ContractEnv env, String productId, String variantId) async =>
     (await env.catalog.getProduct(productId)).variants
         .firstWhere((v) => v.id == variantId)
         .stock;
 
 /// OrderRepository behaviour every adapter must have.
-void orderContract(EnvFactory makeEnv) {
+/// [reviews] false skips the review tests, for adapters whose review lands in a later issue.
+void orderContract(EnvFactory makeEnv, {bool reviews = true}) {
+  final skip = reviews ? null : 'issue #15';
   group('OrderRepository contract', () {
     test('a Customer lists only their own Orders, newest first', () async {
       final env = await makeEnv();
       await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       final all = (await env.orders.list()).items;
-      expect(all.every((o) => o.customerId == SeedIds.customerId), isTrue);
+      expect(all.every((o) => o.customerId == me), isTrue);
       expect(
         all.map((o) => o.id),
         containsAll([
@@ -41,8 +47,9 @@ void orderContract(EnvFactory makeEnv) {
     test("a Customer's list never holds another user's Orders", () async {
       final env = await makeEnv();
       await env.signInAs(SeedIds.bannedEmail);
+      final me = await _myId(env);
       final items = (await env.orders.list()).items;
-      expect(items.every((o) => o.customerId == SeedIds.bannedId), isTrue);
+      expect(items.every((o) => o.customerId == me), isTrue);
       expect(items.map((o) => o.id), isNot(contains(SeedIds.paidOrderId)));
     });
 
@@ -58,6 +65,15 @@ void orderContract(EnvFactory makeEnv) {
           SeedIds.deliveredOrderId,
           SeedIds.cancelledOrderId,
         ]),
+      );
+      final cancelled = await env.orders.list(status: OrderStatus.cancelled);
+      expect(
+        cancelled.items.every((o) => o.status == OrderStatus.cancelled),
+        isTrue,
+      );
+      expect(
+        cancelled.items.map((o) => o.id),
+        contains(SeedIds.cancelledOrderId),
       );
     });
 
@@ -92,7 +108,8 @@ void orderContract(EnvFactory makeEnv) {
         final env = await makeEnv();
         await env.signInAs(SeedIds.adminEmail);
         final d = await env.orders.get(SeedIds.deliveredOrderId);
-        expect(d.customer?.id, SeedIds.customerId);
+        expect(d.customer?.id, d.order.customerId);
+        expect(d.customer?.email, SeedIds.customerEmail);
         expect(d.reviewableItemIds, isEmpty);
       },
     );
@@ -133,8 +150,10 @@ void orderContract(EnvFactory makeEnv) {
 
     test('a banned Customer can still cancel their own Order', () async {
       final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       await env.signInAs(SeedIds.adminEmail);
-      await env.admin.setBanned(SeedIds.customerId, true);
+      await env.admin.setBanned(me, true);
       await env.signInAs(SeedIds.customerEmail);
       final o = await env.orders.cancel(SeedIds.paidOrderId);
       expect(o.status, OrderStatus.cancelled);
@@ -142,14 +161,16 @@ void orderContract(EnvFactory makeEnv) {
 
     test('a banned Customer cannot review', () async {
       final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       await env.signInAs(SeedIds.adminEmail);
-      await env.admin.setBanned(SeedIds.customerId, true);
+      await env.admin.setBanned(me, true);
       await env.signInAs(SeedIds.customerEmail);
       await expectLater(
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 5),
         throwsA(isA<BannedException>()),
       );
-    });
+    }, skip: skip);
 
     test('cancelling twice fails and restores stock only once', () async {
       final env = await makeEnv();
@@ -230,6 +251,18 @@ void orderContract(EnvFactory makeEnv) {
     });
 
     test(
+      'advance on a delivered Order as a Customer throws PermissionException',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.customerEmail);
+        await expectLater(
+          env.orders.advance(SeedIds.deliveredOrderId),
+          throwsA(isA<PermissionException>()),
+        );
+      },
+    );
+
+    test(
       'the Admin advances paid to packed, then through to delivered',
       () async {
         final env = await makeEnv();
@@ -268,7 +301,7 @@ void orderContract(EnvFactory makeEnv) {
         env.orders.review(item.id, rating: 5),
         throwsA(isA<InvalidTransitionException>()),
       );
-    });
+    }, skip: skip);
 
     test('a second review on the same item throws AlreadyReviewed', () async {
       final env = await makeEnv();
@@ -286,7 +319,7 @@ void orderContract(EnvFactory makeEnv) {
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 4),
         throwsA(isA<AlreadyReviewedException>()),
       );
-    });
+    }, skip: skip);
 
     test(
       'a review is stored: catalog rating and reviewable items update',
@@ -312,6 +345,7 @@ void orderContract(EnvFactory makeEnv) {
           isEmpty,
         );
       },
+      skip: skip,
     );
 
     test('a rating outside 1..5 throws ValidationException', () async {
@@ -329,7 +363,7 @@ void orderContract(EnvFactory makeEnv) {
           ),
         );
       }
-    });
+    }, skip: skip);
 
     test('the Admin cannot review', () async {
       final env = await makeEnv();
@@ -338,7 +372,7 @@ void orderContract(EnvFactory makeEnv) {
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 5),
         throwsA(isA<PermissionException>()),
       );
-    });
+    }, skip: skip);
 
     test('signed out: PermissionException', () async {
       final env = await makeEnv();

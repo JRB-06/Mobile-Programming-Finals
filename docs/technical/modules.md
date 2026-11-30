@@ -25,7 +25,7 @@ Terms follow `docs/GLOSSARY.md`.
 | `OrderMath` | `OrderQuote quoteOrder({lines, shippingFee})` → subtotal, shippingFee, total | Matches `place_order` for the same input. **The database is authoritative**; this is only the Cart/Checkout preview. |
 | `Tier` | `enum Tier { street, pharma, blueSky }`, `Tier.fromPurity(num)` | 79.9 → street, 80 → pharma, 98.9 → pharma, 99 → blueSky. Same thresholds as SQL `tier_of`. |
 | `CardValidator` | `CardCheck checkCard(number, expMonth, expYear, cvv, {DateTime? now})` → `CardValid(brand, last4)` or `CardInvalid(field, message)` | Luhn, expiry not past, CVV 3–4 digits, brand from prefix (4 Visa, 51–55 Mastercard, 34/37 Amex). `4000000000000002` passes validation (it's declined later, at checkout). |
-| `OrderStatus` | `enum { paid, packed, shipped, delivered, cancelled }`, `next`, `canCustomerCancel`, `canAdminCancel` | One step forward at a time. Customers cancel only before `shipped`; the Admin before `delivered`. Nothing moves out of `delivered` or `cancelled`. |
+| `OrderStatus` | `enum { paid, packed, shipped, delivered, cancelled }`, `next`, `timeline`, `canCustomerCancel`, `canAdminCancel` | One step forward at a time. Customers cancel only before `shipped`; the Admin before `delivered`. Nothing moves out of `delivered` or `cancelled`. `timeline` lists the statuses reached (`[paid, cancelled]` once cancelled). |
 
 ## Repositories (`lib/data/repositories.dart`)
 

@@ -68,7 +68,7 @@ class FakeOrderRepository implements OrderRepository {
       order: order,
       items: items,
       shippingAddress: store.orderAddresses[orderId],
-      timeline: _timeline(order.status),
+      timeline: order.status.timeline,
       reviewableItemIds: isCustomer && order.status == OrderStatus.delivered
           ? [
               for (final i in items)
@@ -88,16 +88,6 @@ class FakeOrderRepository implements OrderRepository {
             )
           : null,
     );
-  }
-
-  List<OrderStatus> _timeline(OrderStatus status) {
-    if (status == OrderStatus.cancelled) {
-      return const [OrderStatus.paid, OrderStatus.cancelled];
-    }
-    return [
-      for (final s in OrderStatus.values)
-        if (s != OrderStatus.cancelled && s.index <= status.index) s,
-    ];
   }
 
   Order _setStatus(Order order, OrderStatus status) {

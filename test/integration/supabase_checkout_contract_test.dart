@@ -211,6 +211,13 @@ void main() {
       'exp_month': 12,
       'exp_year': 2030,
     };
+    // An aborted order suite can leave the delivered order (with reviews) on the
+    // customer and the customer banned; seedCatalog moves it back.
+    await seedCatalog(_env);
+    await _env.service
+        .from('profiles')
+        .update({'is_banned': false})
+        .eq('id', customerId);
     await deleteOrders(); // leftovers of an aborted run
     await _env.service.from('addresses').upsert([
       address(SeedIds.customerAddressId, customerId),
