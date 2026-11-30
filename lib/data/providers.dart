@@ -16,13 +16,13 @@ import 'fake/fake_store.dart';
 import 'local/local_db.dart';
 import 'repositories.dart';
 import 'supabase/supabase_account_repository.dart';
+import 'supabase/supabase_admin_repository.dart';
 import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
 import 'supabase/supabase_checkout_repository.dart';
 import 'supabase/supabase_inventory_repository.dart';
 import 'supabase/supabase_order_repository.dart';
-import 'supabase/supabase_repositories.dart';
 
 const useFakeData = bool.fromEnvironment('FAKE_DATA');
 
@@ -110,7 +110,7 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeAdminRepository(ref.watch(fakeStoreProvider))
-      : SupabaseAdminRepository(),
+      : SupabaseAdminRepository(ref.watch(supabaseClientProvider)),
 );
 
 final currentUserProvider = StreamProvider<AppUser?>(

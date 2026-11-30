@@ -29,14 +29,14 @@ String catalogCacheKey(
 
 /// Escapes \, % and _ so a user's text matches literally inside LIKE.
 /// PostgREST also turns * into %, so a typed * becomes _ (any one character).
-String _like(String q) => q
+String likeEscape(String q) => q
     .replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')
     .replaceAll('*', '_');
 
 /// The PostgREST `or` filter for the pharmacist search box.
 String pharmacistOrFilter(String query) {
   // Inside double quotes PostgREST only treats \ and " specially.
-  final v = _like(query.trim())
+  final v = likeEscape(query.trim())
       .replaceAllMapped(RegExp(r'[\\"]'), (m) => '\\${m[0]}');
   return 'name.ilike."%$v%",specialty.ilike."%$v%"';
 }
@@ -86,7 +86,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
       fetch: () async {
         var q = _client.from('product_cards').select();
         if (query.trim().isNotEmpty) {
-          q = q.ilike('name', '%${_like(query.trim())}%');
+          q = q.ilike('name', '%${likeEscape(query.trim())}%');
         }
         if (filter.pharmacistId != null) {
           q = q.eq('pharmacist_id', filter.pharmacistId!);

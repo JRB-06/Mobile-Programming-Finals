@@ -12,6 +12,9 @@ import 'fake_store.dart';
 /// Low stock means a live (non-archived) Variant with stock at or below this.
 const lowStockLimit = 5;
 
+/// Most images one Product may hold.
+const maxProductImages = 5;
+
 bool isLowStock(Variant v) => !v.archived && v.stock <= lowStockLimit;
 
 /// Behaviour notes:
@@ -143,6 +146,9 @@ class FakeInventoryRepository implements InventoryRepository {
         'products/$id/${f.path.split(RegExp(r'[\\/]')).last}',
     ];
     final all = [...kept, ...added];
+    if (all.length > maxProductImages) {
+      throw const ValidationException('images', 'At most 5 images per product');
+    }
     final images = [
       ...input.imageOrder.where(all.contains),
       ...all.where((path) => !input.imageOrder.contains(path)),

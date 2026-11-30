@@ -22,7 +22,7 @@ import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart'
 import 'package:los_pollos_hermanos/data/supabase/supabase_checkout_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_inventory_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_order_repository.dart';
-import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_admin_repository.dart';
 import 'package:los_pollos_hermanos/models/app_user.dart';
 
 class _MockDatabase extends Mock implements Database {}

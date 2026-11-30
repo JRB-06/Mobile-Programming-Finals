@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:los_pollos_hermanos/core/app_exception.dart';
 import 'package:los_pollos_hermanos/core/money.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
@@ -13,7 +14,7 @@ import 'contract_env.dart';
 File _tempFile(String name) {
   final dir = Directory.systemTemp.createTempSync('pollos_inventory_');
   return File.fromUri(dir.uri.resolve(name))
-    ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0]);
+    ..writeAsBytesSync(img.encodeJpg(img.Image(width: 8, height: 8)));
 }
 
 /// Pharmacist and Category half of the InventoryRepository contract (Admin only).
@@ -363,6 +364,118 @@ void inventoryProductContract(EnvFactory makeEnv) {
         expect(saved.images, hasLength(1));
         expect(saved.images.single, endsWith('front.jpg'));
         expect(saved.images, isNot(contains(old)));
+      },
+    );
+
+    test(
+      'saveProduct reorders kept images and appends new ones last',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final a = _tempFile('a.jpg');
+        final b = _tempFile('b.jpg');
+        addTearDown(() {
+          a.parent.deleteSync(recursive: true);
+          b.parent.deleteSync(recursive: true);
+        });
+        final before = await env.inventory.getProduct(
+          SeedIds.unorderedProductId,
+        );
+        ProductInput input({
+          List<File> add = const [],
+          List<String> removed = const [],
+          List<String> order = const [],
+        }) => ProductInput(
+          id: before.id,
+          pharmacistId: before.pharmacistId,
+          categoryId: before.categoryId,
+          name: before.name,
+          newImages: add,
+          removedImages: removed,
+          imageOrder: order,
+        );
+        final old = before.images.single;
+        final two = await env.inventory.saveProduct(input(add: [a, b]));
+        expect(two.images, hasLength(3));
+        expect(two.images.first, old);
+        final (pa, pb) = (two.images[1], two.images[2]);
+        expect(pa, endsWith('a.jpg'));
+        expect(pb, endsWith('b.jpg'));
+
+        final moved = await env.inventory.saveProduct(
+          input(removed: [pa], order: [pb, old]),
+        );
+        expect(moved.images, [pb, old]);
+        expect((await env.inventory.getProduct(before.id)).images, [pb, old]);
+      },
+    );
+
+    test(
+      'removedImages naming another products image leaves it alone',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final pic = _tempFile('other.jpg');
+        addTearDown(() => pic.parent.deleteSync(recursive: true));
+        final b = await env.inventory.getProduct(SeedIds.orderedProductId);
+        final withPic = await env.inventory.saveProduct(
+          ProductInput(
+            id: b.id,
+            pharmacistId: b.pharmacistId,
+            categoryId: b.categoryId,
+            name: b.name,
+            newImages: [pic],
+          ),
+        );
+        final theirs = withPic.images.last;
+        final a = await env.inventory.getProduct(SeedIds.unorderedProductId);
+        await env.inventory.saveProduct(
+          ProductInput(
+            id: a.id,
+            pharmacistId: a.pharmacistId,
+            categoryId: a.categoryId,
+            name: a.name,
+            removedImages: [theirs],
+          ),
+        );
+        expect((await env.inventory.getProduct(b.id)).images, contains(theirs));
+      },
+    );
+
+    test(
+      'saveProduct with more than 5 images throws and saves nothing',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final files = [for (var i = 0; i < 5; i++) _tempFile('f$i.jpg')];
+        addTearDown(() {
+          for (final f in files) {
+            f.parent.deleteSync(recursive: true);
+          }
+        });
+        final before = await env.inventory.getProduct(
+          SeedIds.unorderedProductId,
+        );
+        await expectLater(
+          env.inventory.saveProduct(
+            ProductInput(
+              id: before.id,
+              pharmacistId: before.pharmacistId,
+              name: 'Should Not Save',
+              newImages: files,
+            ),
+          ),
+          throwsA(
+            isA<ValidationException>().having(
+              (e) => e.field,
+              'field',
+              'images',
+            ),
+          ),
+        );
+        final after = await env.inventory.getProduct(before.id);
+        expect(after.name, before.name);
+        expect(after.images, before.images);
       },
     );
 

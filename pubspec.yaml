@@ -49,6 +49,7 @@ dependencies:
   connectivity_plus: ^7.3.2
   uuid: ^4.6.0
   material_ui: ^1.11.1
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:
