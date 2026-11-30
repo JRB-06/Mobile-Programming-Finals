@@ -13,6 +13,7 @@ import 'package:los_pollos_hermanos/models/account.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_auth_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_cart_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_catalog_repository.dart';
+import 'package:los_pollos_hermanos/data/supabase/supabase_checkout_repository.dart';
 import 'package:los_pollos_hermanos/data/supabase/supabase_repositories.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -35,11 +36,12 @@ Future<ContractEnv> _make() async {
   _clients.add(client);
   _repos.add(auth);
   _dbs.add(db);
+  final cart = SupabaseCartRepository(client, db);
   return ContractEnv(
     auth: auth,
     catalog: SupabaseCatalogRepository(client, db),
-    cart: SupabaseCartRepository(client, db),
-    checkout: SupabaseCheckoutRepository(),
+    cart: cart,
+    checkout: SupabaseCheckoutRepository(client, db, cart),
     orders: SupabaseOrderRepository(),
     account: SupabaseAccountRepository(client),
     inventory: SupabaseInventoryRepository(),

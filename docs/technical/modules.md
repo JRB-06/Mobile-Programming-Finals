@@ -82,6 +82,10 @@ Errors:
 - `CardDeclinedException`: test number `…0002`.
 - `BannedException`.
 - `OfflineException`: retrying with the **same** `orderId` is always safe.
+- `ValidationException`: field `cart` for an empty Cart or a bad line, `address` or `card` when the Address or Card is missing or not the Customer's.
+- `PermissionException`: signed out, or the `orderId` belongs to another Customer.
+
+A retry with an `orderId` that already succeeded returns that Order and removes its Variants' lines from the Cart again.
 
 ### OrderRepository
 ```dart

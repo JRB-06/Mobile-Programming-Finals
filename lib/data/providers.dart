@@ -19,6 +19,7 @@ import 'supabase/supabase_account_repository.dart';
 import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
+import 'supabase/supabase_checkout_repository.dart';
 import 'supabase/supabase_repositories.dart';
 
 const useFakeData = bool.fromEnvironment('FAKE_DATA');
@@ -62,19 +63,28 @@ final catalogRepositoryProvider = Provider<CatalogRepository>(
         ),
 );
 
+/// Shared so Checkout clears the same Cart (and watchers) the app shows.
+final _supabaseCartProvider = Provider<SupabaseCartRepository>(
+  (ref) => SupabaseCartRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(localDbProvider),
+  ),
+);
+
 final cartRepositoryProvider = Provider<CartRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCartRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCartRepository(
-          ref.watch(supabaseClientProvider),
-          ref.watch(localDbProvider),
-        ),
+      : ref.watch(_supabaseCartProvider),
 );
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCheckoutRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCheckoutRepository(),
+      : SupabaseCheckoutRepository(
+          ref.watch(supabaseClientProvider),
+          ref.watch(localDbProvider),
+          ref.watch(_supabaseCartProvider),
+        ),
 );
 
 final orderRepositoryProvider = Provider<OrderRepository>(

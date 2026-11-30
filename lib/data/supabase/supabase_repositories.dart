@@ -1,11 +1,5 @@
-// shortcut: stubs until issue #7 (fakes) / #10+ (Supabase) fill them in.
+// shortcut: stubs until issues #14 (orders), #16-#17 (inventory) and #18 (admin) fill them in.
 import '../repositories.dart';
-
-class SupabaseCheckoutRepository implements CheckoutRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('SupabaseCheckoutRepository: issue #10+');
-}
 
 class SupabaseOrderRepository implements OrderRepository {
   @override
