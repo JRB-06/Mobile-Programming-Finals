@@ -1,0 +1,134 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/order_status.dart';
+import '../data/providers.dart';
+import '../models/account.dart';
+import '../models/admin.dart';
+import '../models/order.dart';
+import '../models/cart.dart';
+import '../models/category.dart';
+import '../models/inventory.dart';
+import '../models/page.dart';
+import '../models/pharmacist.dart';
+import '../models/product.dart';
+import '../models/review.dart';
+
+/// Shared with the Cart badge and the Cart/Checkout screens.
+final cartProvider = StreamProvider<Cart>(
+  (ref) => ref.watch(cartRepositoryProvider).watchCart(),
+);
+
+final addressesProvider = FutureProvider<List<Address>>(
+  (ref) => ref.watch(accountRepositoryProvider).addresses(),
+);
+
+final cardsProvider = FutureProvider<List<SavedCard>>(
+  (ref) => ref.watch(accountRepositoryProvider).cards(),
+);
+
+final pharmacistDirectoryProvider =
+    FutureProvider.family<Page<Pharmacist>, String>(
+  (ref, query) => ref.watch(catalogRepositoryProvider).pharmacists(query: query),
+);
+
+/// Family key for a filtered product list.
+final class ProductArgs {
+  const ProductArgs({
+    required this.pharmacistId,
+    this.query = '',
+    this.categoryId,
+    this.tier,
+    this.sort = ProductSort.newest,
+  });
+
+  final String pharmacistId;
+  final String query;
+  final String? categoryId;
+  final Tier? tier;
+  final ProductSort sort;
+
+  ProductFilter get filter => ProductFilter(
+        pharmacistId: pharmacistId,
+        categoryId: categoryId,
+        tier: tier,
+        sort: sort,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProductArgs &&
+      other.pharmacistId == pharmacistId &&
+      other.query == query &&
+      other.categoryId == categoryId &&
+      other.tier == tier &&
+      other.sort == sort;
+
+  @override
+  int get hashCode =>
+      Object.hash(pharmacistId, query, categoryId, tier, sort);
+}
+
+final productSearchProvider =
+    FutureProvider.family<Page<ProductCard>, ProductArgs>(
+  (ref, args) => ref.watch(catalogRepositoryProvider).searchProducts(
+        query: args.query,
+        filter: args.filter,
+      ),
+);
+
+final productDetailProvider = FutureProvider.family<ProductDetail, String>(
+  (ref, id) => ref.watch(catalogRepositoryProvider).getProduct(id),
+);
+
+final productReviewsProvider = FutureProvider.family<Page<Review>, String>(
+  (ref, id) => ref.watch(catalogRepositoryProvider).productReviews(id),
+);
+
+final categoriesProvider = FutureProvider<List<Category>>(
+  (ref) => ref.watch(catalogRepositoryProvider).categories(),
+);
+
+final orderListProvider =
+    FutureProvider.family<Page<Order>, OrderStatus?>(
+  (ref, status) => ref.watch(orderRepositoryProvider).list(status: status),
+);
+
+final orderDetailProvider = FutureProvider.family<OrderDetail, String>(
+  (ref, id) => ref.watch(orderRepositoryProvider).get(id),
+);
+
+final dashboardProvider = FutureProvider<Dashboard>(
+  (ref) => ref.watch(adminRepositoryProvider).dashboard(),
+);
+
+final adminCustomersProvider = FutureProvider.family<Page<CustomerRow>, String>(
+  (ref, query) => ref.watch(adminRepositoryProvider).customers(query: query),
+);
+
+final adminPharmacistsProvider =
+    FutureProvider.family<Page<Pharmacist>, String>(
+  (ref, query) => ref.watch(inventoryRepositoryProvider).pharmacists(
+        query: query,
+        includeArchived: true,
+      ),
+);
+
+final adminProductsProvider =
+    FutureProvider.family<Page<ManagedProduct>, String>(
+  (ref, query) => ref.watch(inventoryRepositoryProvider).products(
+        query: query,
+        includeArchived: true,
+      ),
+);
+
+final managedProductProvider = FutureProvider.family<ManagedProduct, String>(
+  (ref, id) => ref.watch(inventoryRepositoryProvider).getProduct(id),
+);
+
+final lowStockProvider = FutureProvider<List<LowStockVariant>>(
+  (ref) => ref.watch(inventoryRepositoryProvider).lowStock(),
+);
+
+final shippingFeeProvider = FutureProvider<Money>(
+  (ref) => ref.watch(checkoutRepositoryProvider).shippingFee(),
+);

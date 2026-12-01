@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app/router.dart';
+import 'app/theme.dart';
 import 'data/local/local_db.dart';
 import 'data/providers.dart';
 
@@ -31,14 +33,17 @@ Future<void> main() async {
   runApp(UncontrolledProviderScope(container: container, child: const App()));
 }
 
-class App extends StatelessWidget {
+class App extends ConsumerWidget {
   const App({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(routerProvider);
+    return MaterialApp.router(
       title: 'Los Pollos Hermanos',
-      home: const Scaffold(body: Center(child: Text('Los Pollos Hermanos'))),
+      theme: lphTheme(),
+      routerConfig: router,
+      debugShowCheckedModeBanner: false,
     );
   }
 }
