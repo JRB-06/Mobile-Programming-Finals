@@ -203,6 +203,8 @@ class SupabaseAuthRepository implements AuthRepository {
       'email_not_confirmed' => const EmailNotConfirmedException(),
       'user_already_exists' || 'email_exists' => const EmailInUseException(),
       'weak_password' => const WeakPasswordException(),
+      'over_email_send_rate_limit' || 'over_request_rate_limit' =>
+        const RateLimitedException(),
       'same_password' => const ValidationException(
         'password',
         'Choose a password you haven\'t used before.',

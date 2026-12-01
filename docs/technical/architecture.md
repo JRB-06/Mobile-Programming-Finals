@@ -43,7 +43,7 @@ Phone ────────────────────────�
 │ features/ (screens)  ── frontend              │
 │   | Riverpod controllers (AsyncValue)         │
 │ data/ repositories   ── backend  ◄── the seam │
-│   ├── sqflite: cart, cached products/categories
+│   ├── sqflite: cart, cached catalog reads
 │   └── supabase_flutter ─────────────┐         │
 └─────────────────────────────────────│─────────┘
                                       ▼  HTTPS + JWT
@@ -87,6 +87,8 @@ Supabase: Auth (email, Google) · PostgREST + RPC · Storage
 - `cached_product_cards(key pk, json, cached_at)`
 - `cached_pharmacists(key pk, json, cached_at)`
 - `cached_categories(id pk, json)`
+- `cached_product_details(id pk, json)`
+- `cached_reviews(key pk, json, cached_at)`
 
 The cart has **no server copy**: it is sent as `items` to `place_order`.
 

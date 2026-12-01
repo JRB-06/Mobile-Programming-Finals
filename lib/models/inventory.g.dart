@@ -45,6 +45,7 @@ _VariantInput _$VariantInputFromJson(Map<String, dynamic> json) =>
       sizeLabel: json['size_label'] as String,
       price: const MoneyConverter().fromJson(json['price'] as Object),
       stock: (json['stock'] as num).toInt(),
+      loadedStock: (json['loaded_stock'] as num?)?.toInt(),
       archived: json['archived'] as bool? ?? false,
     );
 
@@ -55,6 +56,7 @@ Map<String, dynamic> _$VariantInputToJson(_VariantInput instance) =>
       'size_label': instance.sizeLabel,
       'price': const MoneyConverter().toJson(instance.price),
       'stock': instance.stock,
+      'loaded_stock': ?instance.loadedStock,
       'archived': instance.archived,
     };
 

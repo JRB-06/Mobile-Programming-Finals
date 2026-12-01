@@ -116,6 +116,9 @@ class FakeInventoryRepository implements InventoryRepository {
       }
     }
 
+    if (input.name.trim().isEmpty) {
+      throw const ValidationException('name', 'Name cannot be empty');
+    }
     for (final v in input.variants) {
       if (v.purity < 0 || v.purity > 100) {
         throw const ValidationException(
@@ -129,8 +132,24 @@ class FakeInventoryRepository implements InventoryRepository {
           'Price must be more than zero',
         );
       }
-      if (v.stock < 0) {
+      final vid = v.id;
+      final loaded = v.loadedStock;
+      if (v.stock < 0 || (vid != null && loaded == null)) {
         throw const ValidationException('stock', 'Stock cannot be negative');
+      }
+      if (v.sizeLabel.trim().isEmpty) {
+        throw const ValidationException(
+          'sizeLabel',
+          'Size label cannot be empty',
+        );
+      }
+      // A retry of a committed save finds stock == v.stock and succeeds.
+      final cur = vid == null ? null : store.variants[vid]!.stock;
+      if (cur != null && cur != loaded && cur != v.stock) {
+        throw const ValidationException(
+          'stock',
+          'Stock changed since you opened this product. Reload and try again.',
+        );
       }
     }
     final cid = input.categoryId;

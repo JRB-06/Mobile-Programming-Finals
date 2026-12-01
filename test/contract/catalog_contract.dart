@@ -29,6 +29,21 @@ Future<List<ProductCard>> _allProducts(
   return all;
 }
 
+/// Products with a live Variant of [tier] (judged by Tier.fromPurity, as the
+/// Fake does) must be exactly the products the tier filter returns.
+Future<void> _expectTierFilter(CatalogRepository c, Tier tier) async {
+  final expected = <String>{};
+  for (final card in await _allProducts(c)) {
+    final detail = await c.getProduct(card.id);
+    if (detail.variants.any((v) => Tier.fromPurity(v.purity) == tier)) {
+      expected.add(card.id);
+    }
+  }
+  final got = await _allProducts(c, filter: ProductFilter(tier: tier));
+  expect(expected, isNotEmpty);
+  expect(got.map((p) => p.id).toSet(), expected);
+}
+
 /// A catalog read needs a signed-in user.
 Future<CatalogRepository> _catalog(EnvFactory makeEnv) async {
   final env = await makeEnv();
@@ -127,6 +142,14 @@ void catalogContract(EnvFactory makeEnv) {
       );
     });
 
+    test('tier filter street returns exactly the products with a live street variant', () async {
+      await _expectTierFilter(await _catalog(makeEnv), Tier.street);
+    });
+
+    test('tier filter pharma returns exactly the products with a live pharma variant', () async {
+      await _expectTierFilter(await _catalog(makeEnv), Tier.pharma);
+    });
+
     test('category filter', () async {
       final c = await _catalog(makeEnv);
       expect(
@@ -190,6 +213,41 @@ void catalogContract(EnvFactory makeEnv) {
         byRating.firstWhere((p) => fixtureIds.contains(p.id)).id,
         SeedIds.reviewedProductId,
       );
+    });
+
+    test('sort newest: last-created fixture first', () async {
+      final c = await _catalog(makeEnv);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      final newest = await _allProducts(
+        c,
+        filter: const ProductFilter(sort: ProductSort.newest),
+      );
+      expect(
+        newest.map((p) => p.id).where(fixtureIds.contains),
+        orderedEquals([
+          for (var n = SeedIds.visibleProductCount; n >= 1; n--)
+            SeedIds.productId(n),
+        ]),
+      );
+    });
+
+    test('sort priceDesc: highest minPrice first', () async {
+      final c = await _catalog(makeEnv);
+      final desc = await _allProducts(
+        c,
+        filter: const ProductFilter(sort: ProductSort.priceDesc),
+      );
+      for (var i = 1; i < desc.length; i++) {
+        expect(
+          desc[i - 1].minPrice.compareTo(desc[i].minPrice),
+          greaterThanOrEqualTo(0),
+        );
+      }
+      // Fixture minPrices: product 25 is 350 (highest), product 1 is 120 (lowest).
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      final fixtures = desc.where((p) => fixtureIds.contains(p.id)).toList();
+      expect(fixtures.first.id, SeedIds.productId(25));
+      expect(fixtures.last.id, SeedIds.orderedProductId);
     });
 
     test('archived pharmacist and archived product never appear', () async {

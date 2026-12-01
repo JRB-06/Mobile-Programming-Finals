@@ -42,6 +42,10 @@ final _madeByTests = RegExp(
   r'^(customer|banned|weak|new\..*|unconfirmed\..*)@pollos\.test$',
 );
 
+/// Shared with the order and account suites, which leave orders on them.
+/// Deleting a profile with orders fails (orders.customer_id has no cascade).
+const _seededLogins = {SeedIds.customerEmail, SeedIds.bannedEmail};
+
 Future<ContractEnv> _makeEnv() async {
   final (auth, db) = await _repo();
   final client = _env.anon();
@@ -72,15 +76,12 @@ void main() {
   setUpAll(() async {
     if (skip != null) return;
     _env = await SupabaseEnv.load();
-    const seeded = {SeedIds.customerEmail, SeedIds.bannedEmail};
-    for (final u in await _testUsers(where: seeded.contains)) {
-      await _env.service.auth.admin.deleteUser(u.id);
-    }
-    await _env.createUser(SeedIds.customerEmail, confirmed: true);
-    final bannedId = await _env.createUser(
-      SeedIds.bannedEmail,
-      confirmed: true,
-    );
+    final customerId = await _env.ensureUser(SeedIds.customerEmail);
+    await _env.service
+        .from('profiles')
+        .update({'is_banned': false})
+        .eq('id', customerId);
+    final bannedId = await _env.ensureUser(SeedIds.bannedEmail);
     await _env.service
         .from('profiles')
         .update({'is_banned': true})
@@ -98,7 +99,10 @@ void main() {
     for (final d in _dbs) {
       await d.close();
     }
-    for (final u in await _testUsers()) {
+    final own = await _testUsers(
+      where: (e) => _madeByTests.hasMatch(e) && !_seededLogins.contains(e),
+    );
+    for (final u in own) {
       await _env.service.auth.admin.deleteUser(u.id);
     }
     await _env.dispose();

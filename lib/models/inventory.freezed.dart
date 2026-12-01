@@ -322,7 +322,8 @@ as List<String>,
 /// @nodoc
 mixin _$VariantInput {
 
-@JsonKey(includeIfNull: false) String? get id; num get purity; String get sizeLabel;@MoneyConverter() Money get price; int get stock; bool get archived;
+@JsonKey(includeIfNull: false) String? get id; num get purity; String get sizeLabel;@MoneyConverter() Money get price; int get stock;/// Stock the Admin's form started from. Required when id != null; the save fails with a stock ValidationException if the stock changed since.
+@JsonKey(includeIfNull: false) int? get loadedStock; bool get archived;
 /// Create a copy of VariantInput
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -336,20 +337,20 @@ $VariantInputCopyWith<VariantInput> get copyWith => _$VariantInputCopyWithImpl<V
 @override
 bool operator ==(Object other) {
   final _this = this as VariantInput;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is VariantInput&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.purity, _this.purity) || other.purity == _this.purity)&&(identical(other.sizeLabel, _this.sizeLabel) || other.sizeLabel == _this.sizeLabel)&&(identical(other.price, _this.price) || other.price == _this.price)&&(identical(other.stock, _this.stock) || other.stock == _this.stock)&&(identical(other.archived, _this.archived) || other.archived == _this.archived));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VariantInput&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.purity, _this.purity) || other.purity == _this.purity)&&(identical(other.sizeLabel, _this.sizeLabel) || other.sizeLabel == _this.sizeLabel)&&(identical(other.price, _this.price) || other.price == _this.price)&&(identical(other.stock, _this.stock) || other.stock == _this.stock)&&(identical(other.loadedStock, _this.loadedStock) || other.loadedStock == _this.loadedStock)&&(identical(other.archived, _this.archived) || other.archived == _this.archived));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as VariantInput;
-  return Object.hash(runtimeType,_this.id,_this.purity,_this.sizeLabel,_this.price,_this.stock,_this.archived);
+  return Object.hash(runtimeType,_this.id,_this.purity,_this.sizeLabel,_this.price,_this.stock,_this.loadedStock,_this.archived);
 }
 
 @override
 String toString() {
   final _this = this as VariantInput;
-  return 'VariantInput(id: ${_this.id}, purity: ${_this.purity}, sizeLabel: ${_this.sizeLabel}, price: ${_this.price}, stock: ${_this.stock}, archived: ${_this.archived})';
+  return 'VariantInput(id: ${_this.id}, purity: ${_this.purity}, sizeLabel: ${_this.sizeLabel}, price: ${_this.price}, stock: ${_this.stock}, loadedStock: ${_this.loadedStock}, archived: ${_this.archived})';
 }
 
 
@@ -360,7 +361,7 @@ abstract mixin class $VariantInputCopyWith<$Res>  {
   factory $VariantInputCopyWith(VariantInput value, $Res Function(VariantInput) _then) = _$VariantInputCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(includeIfNull: false) String? id, num purity, String sizeLabel,@MoneyConverter() Money price, int stock, bool archived
+@JsonKey(includeIfNull: false) String? id, num purity, String sizeLabel,@MoneyConverter() Money price, int stock,@JsonKey(includeIfNull: false) int? loadedStock, bool archived
 });
 
 
@@ -377,14 +378,15 @@ class _$VariantInputCopyWithImpl<$Res>
 
 /// Create a copy of VariantInput
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? purity = null,Object? sizeLabel = null,Object? price = null,Object? stock = null,Object? archived = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = freezed,Object? purity = null,Object? sizeLabel = null,Object? price = null,Object? stock = null,Object? loadedStock = freezed,Object? archived = null,}) {
   return _then(VariantInput(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,purity: null == purity ? _self.purity : purity // ignore: cast_nullable_to_non_nullable
 as num,sizeLabel: null == sizeLabel ? _self.sizeLabel : sizeLabel // ignore: cast_nullable_to_non_nullable
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
 as Money,stock: null == stock ? _self.stock : stock // ignore: cast_nullable_to_non_nullable
-as int,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
+as int,loadedStock: freezed == loadedStock ? _self.loadedStock : loadedStock // ignore: cast_nullable_to_non_nullable
+as int?,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }
@@ -470,10 +472,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock,  bool archived)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock, @JsonKey(includeIfNull: false)  int? loadedStock,  bool archived)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _VariantInput() when $default != null:
-return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.archived);case _:
+return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.loadedStock,_that.archived);case _:
   return orElse();
 
 }
@@ -491,10 +493,10 @@ return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock,  bool archived)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock, @JsonKey(includeIfNull: false)  int? loadedStock,  bool archived)  $default,) {final _that = this;
 switch (_that) {
 case _VariantInput():
-return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.archived);case _:
+return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.loadedStock,_that.archived);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -511,10 +513,10 @@ return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_t
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock,  bool archived)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(includeIfNull: false)  String? id,  num purity,  String sizeLabel, @MoneyConverter()  Money price,  int stock, @JsonKey(includeIfNull: false)  int? loadedStock,  bool archived)?  $default,) {final _that = this;
 switch (_that) {
 case _VariantInput() when $default != null:
-return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.archived);case _:
+return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_that.loadedStock,_that.archived);case _:
   return null;
 
 }
@@ -526,7 +528,7 @@ return $default(_that.id,_that.purity,_that.sizeLabel,_that.price,_that.stock,_t
 @JsonSerializable()
 
 class _VariantInput implements VariantInput {
-  const _VariantInput({@JsonKey(includeIfNull: false) this.id, required this.purity, required this.sizeLabel, @MoneyConverter() required this.price, required this.stock, this.archived = false});
+  const _VariantInput({@JsonKey(includeIfNull: false) this.id, required this.purity, required this.sizeLabel, @MoneyConverter() required this.price, required this.stock, @JsonKey(includeIfNull: false) this.loadedStock, this.archived = false});
   factory _VariantInput.fromJson(Map<String, dynamic> json) => _$VariantInputFromJson(json);
 
 @override@JsonKey(includeIfNull: false) final  String? id;
@@ -534,6 +536,8 @@ class _VariantInput implements VariantInput {
 @override final  String sizeLabel;
 @override@MoneyConverter() final  Money price;
 @override final  int stock;
+/// Stock the Admin's form started from. Required when id != null; the save fails with a stock ValidationException if the stock changed since.
+@override@JsonKey(includeIfNull: false) final  int? loadedStock;
 @override@JsonKey() final  bool archived;
 
 /// Create a copy of VariantInput
@@ -549,18 +553,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VariantInput&&(identical(other.id, id) || other.id == id)&&(identical(other.purity, purity) || other.purity == purity)&&(identical(other.sizeLabel, sizeLabel) || other.sizeLabel == sizeLabel)&&(identical(other.price, price) || other.price == price)&&(identical(other.stock, stock) || other.stock == stock)&&(identical(other.archived, archived) || other.archived == archived));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _VariantInput&&(identical(other.id, id) || other.id == id)&&(identical(other.purity, purity) || other.purity == purity)&&(identical(other.sizeLabel, sizeLabel) || other.sizeLabel == sizeLabel)&&(identical(other.price, price) || other.price == price)&&(identical(other.stock, stock) || other.stock == stock)&&(identical(other.loadedStock, loadedStock) || other.loadedStock == loadedStock)&&(identical(other.archived, archived) || other.archived == archived));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,purity,sizeLabel,price,stock,archived);
+    return Object.hash(runtimeType,id,purity,sizeLabel,price,stock,loadedStock,archived);
 }
 
 @override
 String toString() {
-    return 'VariantInput(id: $id, purity: $purity, sizeLabel: $sizeLabel, price: $price, stock: $stock, archived: $archived)';
+    return 'VariantInput(id: $id, purity: $purity, sizeLabel: $sizeLabel, price: $price, stock: $stock, loadedStock: $loadedStock, archived: $archived)';
 }
 
 
@@ -571,7 +575,7 @@ abstract mixin class _$VariantInputCopyWith<$Res> implements $VariantInputCopyWi
   factory _$VariantInputCopyWith(_VariantInput value, $Res Function(_VariantInput) _then) = __$VariantInputCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(includeIfNull: false) String? id, num purity, String sizeLabel,@MoneyConverter() Money price, int stock, bool archived
+@JsonKey(includeIfNull: false) String? id, num purity, String sizeLabel,@MoneyConverter() Money price, int stock,@JsonKey(includeIfNull: false) int? loadedStock, bool archived
 });
 
 
@@ -588,14 +592,15 @@ class __$VariantInputCopyWithImpl<$Res>
 
 /// Create a copy of VariantInput
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? purity = null,Object? sizeLabel = null,Object? price = null,Object? stock = null,Object? archived = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = freezed,Object? purity = null,Object? sizeLabel = null,Object? price = null,Object? stock = null,Object? loadedStock = freezed,Object? archived = null,}) {
   return _then(_VariantInput(
 id: freezed == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String?,purity: null == purity ? _self.purity : purity // ignore: cast_nullable_to_non_nullable
 as num,sizeLabel: null == sizeLabel ? _self.sizeLabel : sizeLabel // ignore: cast_nullable_to_non_nullable
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
 as Money,stock: null == stock ? _self.stock : stock // ignore: cast_nullable_to_non_nullable
-as int,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
+as int,loadedStock: freezed == loadedStock ? _self.loadedStock : loadedStock // ignore: cast_nullable_to_non_nullable
+as int?,archived: null == archived ? _self.archived : archived // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

@@ -292,6 +292,18 @@ class SupabaseInventoryRepository implements InventoryRepository {
           'stock',
           'Stock cannot be negative',
         ),
+        'INVALID_NAME' => const ValidationException(
+          'name',
+          'Name cannot be empty',
+        ),
+        'INVALID_SIZE_LABEL' => const ValidationException(
+          'sizeLabel',
+          'Size label cannot be empty',
+        ),
+        'STOCK_CHANGED' => const ValidationException(
+          'stock',
+          'Stock changed since you opened this product. Reload and try again.',
+        ),
         'UNAVAILABLE' => UnavailableException(e.message.split(':').last),
         _ => e,
       };

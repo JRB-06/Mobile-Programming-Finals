@@ -7,6 +7,7 @@ import 'package:los_pollos_hermanos/core/money.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 import 'package:los_pollos_hermanos/models/inventory.dart';
 import 'package:los_pollos_hermanos/models/pharmacist.dart';
+import 'package:uuid/uuid.dart';
 
 import 'contract_env.dart';
 
@@ -291,6 +292,7 @@ void inventoryProductContract(EnvFactory makeEnv) {
               sizeLabel: v.sizeLabel,
               price: v.price,
               stock: 99,
+              loadedStock: v.stock,
             ),
           ],
         ),
@@ -542,6 +544,7 @@ void inventoryProductContract(EnvFactory makeEnv) {
               sizeLabel: '50ml',
               price: Money(12000),
               stock: 0,
+              loadedStock: 0,
               archived: true,
             ),
           ],
@@ -603,6 +606,151 @@ void inventoryProductContract(EnvFactory makeEnv) {
           throwsA(
             isA<ValidationException>().having((e) => e.field, 'field', 'price'),
           ),
+        );
+      }
+    });
+
+    /// Creates a one-Variant product (stock 10) and returns its saved form.
+    Future<ManagedProduct> createStocked(ContractEnv env) =>
+        env.inventory.saveProduct(
+          ProductInput(
+            pharmacistId: SeedIds.pharmacistIds.first,
+            name: 'Delta Balm',
+            variants: const [
+              VariantInput(
+                purity: 95.0,
+                sizeLabel: '50ml',
+                price: Money(10000),
+                stock: 10,
+              ),
+            ],
+          ),
+        );
+
+    ProductInput update(
+      ManagedProduct p, {
+      String? name,
+      String? sizeLabel,
+      int stock = 10,
+      int? loadedStock,
+    }) {
+      final v = p.variants.single;
+      return ProductInput(
+        id: p.id,
+        pharmacistId: p.pharmacistId,
+        name: name ?? p.name,
+        variants: [
+          VariantInput(
+            id: v.id,
+            purity: v.purity,
+            sizeLabel: sizeLabel ?? v.sizeLabel,
+            price: v.price,
+            stock: stock,
+            loadedStock: loadedStock,
+          ),
+        ],
+      );
+    }
+
+    Matcher fieldError(String field) => throwsA(
+      isA<ValidationException>().having((e) => e.field, 'field', field),
+    );
+
+    test('saveProduct with a matching loadedStock writes the new stock, and a retry succeeds', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      final loaded = await createStocked(env);
+      final input = update(loaded, stock: 15, loadedStock: 10);
+      expect(
+        (await env.inventory.saveProduct(input)).variants.single.stock,
+        15,
+      );
+      expect(
+        (await env.inventory.saveProduct(input)).variants.single.stock,
+        15,
+      );
+    });
+
+    test(
+      'saveProduct refuses to overwrite a sale made between form load and save',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final loaded = await createStocked(env);
+        final variantId = loaded.variants.single.id;
+        await env.signInAs(SeedIds.customerEmail);
+        await env.cart.add(variantId, qty: 2);
+        await env.checkout.placeOrder(
+          orderId: const Uuid().v4(),
+          addressId: SeedIds.customerAddressId,
+          cardId: SeedIds.goodCardId,
+        );
+        await env.signInAs(SeedIds.adminEmail);
+        await expectLater(
+          env.inventory.saveProduct(update(loaded, stock: 15, loadedStock: 10)),
+          fieldError('stock'),
+        );
+        expect(
+          (await env.inventory.getProduct(loaded.id)).variants.single.stock,
+          8,
+        );
+      },
+    );
+
+    test(
+      'saveProduct rejects a loadedStock that is not the current stock',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final loaded = await createStocked(env);
+        await expectLater(
+          env.inventory.saveProduct(update(loaded, stock: 0, loadedStock: 15)),
+          fieldError('stock'),
+        );
+        expect(
+          (await env.inventory.getProduct(loaded.id)).variants.single.stock,
+          10,
+        );
+      },
+    );
+
+    test(
+      'saveProduct rejects an existing variant without loadedStock',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.adminEmail);
+        final loaded = await createStocked(env);
+        await expectLater(
+          env.inventory.saveProduct(update(loaded)),
+          fieldError('stock'),
+        );
+      },
+    );
+
+    test('saveProduct rejects a blank name', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      final loaded = await createStocked(env);
+      for (final name in ['', '   ']) {
+        await expectLater(
+          env.inventory.saveProduct(
+            update(loaded, name: name, loadedStock: 10),
+          ),
+          fieldError('name'),
+        );
+      }
+    });
+
+    test('saveProduct rejects a blank size label', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.adminEmail);
+      final loaded = await createStocked(env);
+      for (final label in ['', '   ']) {
+        await expectLater(
+          env.inventory.saveProduct(
+            update(loaded, sizeLabel: label, loadedStock: 10),
+          ),
+          fieldError('sizeLabel'),
         );
       }
     });

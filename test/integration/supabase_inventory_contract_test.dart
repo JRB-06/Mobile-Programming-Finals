@@ -97,6 +97,53 @@ Future<void> _cleanStrays() async {
         ];
   Future<void> clean(String table, Iterable<String> keep) =>
       _env.service.from(table).delete().not('id', 'in', '(${keep.join(',')})');
+  // Orders (and their reviews) that bought a stray product block its delete. Only the fixture users' orders are
+  // deleted, and not ones that also hold a kept product; anyone else's order must fail the suite, not vanish.
+  final keepProducts = [...seed.products.keys, ...demoProducts];
+  final fixtureUsers = [
+    for (final e in [
+      SeedIds.customerEmail,
+      SeedIds.bannedEmail,
+      SeedIds.adminEmail,
+    ])
+      await _env.ensureUser(e),
+  ];
+  final strayItems = await _env.service
+      .from('order_items')
+      .select('id, order_id, orders(customer_id)')
+      .not('product_id', 'in', '(${keepProducts.join(',')})');
+  final strayOrders = <String>{};
+  for (final i in strayItems) {
+    final owner = (i['orders'] as Map)['customer_id'];
+    if (!fixtureUsers.contains(owner)) {
+      throw StateError(
+        'Order ${i['order_id']} of non-fixture user $owner holds a stray product; not deleting it.',
+      );
+    }
+    strayOrders.add(i['order_id'] as String);
+  }
+  if (strayOrders.isNotEmpty) {
+    final mixed = await _env.service
+        .from('order_items')
+        .select('order_id')
+        .inFilter('order_id', strayOrders.toList())
+        .inFilter('product_id', keepProducts);
+    strayOrders.removeAll([for (final i in mixed) i['order_id'] as String]);
+    final itemIds = [
+      for (final i in strayItems)
+        if (strayOrders.contains(i['order_id'])) i['id'] as String,
+    ];
+    if (itemIds.isNotEmpty) {
+      await _env.service
+          .from('reviews')
+          .delete()
+          .inFilter('order_item_id', itemIds);
+      await _env.service
+          .from('orders')
+          .delete()
+          .inFilter('id', strayOrders.toList());
+    }
+  }
   // Products first: they reference pharmacists and categories. Variants and images cascade.
   await clean('products', [...seed.products.keys, ...demoProducts]);
   await clean('product_variants', [...seed.variants.keys, ...demoVariants]);

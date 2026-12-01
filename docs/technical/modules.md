@@ -54,7 +54,7 @@ Future<List<Category>> categories();
 `Pharmacist`: id, name, photoUrl, specialty?, archived. `PharmacistInput(id?, name, photoUrl, specialty?)`: `id` null means create, otherwise update. `ProductFilter`: pharmacistId?, categoryId?, tier?, sort (newest / priceAsc / priceDesc / rating). Pages hold 20 items.
 `ProductCard`: id, name, imageUrl, categoryName, pharmacistId, pharmacistName, minPrice, maxPrice, bestTier, inStock, rating, reviewCount.
 `ProductDetail`: the `ProductCard` fields plus description, pharmacistPhotoUrl and Variants.
-Cached in sqflite: pharmacist directory pages, search pages and categories. Product detail and Reviews are not cached, so offline `getProduct` and `productReviews` throw `OfflineException`. Archived Pharmacists, Products and Variants never appear.
+Cached in sqflite: pharmacist directory pages, search pages, categories, Product detail and Review pages. Offline reads return the last cached copy and throw `OfflineException` only when nothing is cached. Archived Pharmacists, Products and Variants never appear.
 
 ### CartRepository (local only)
 ```dart
@@ -118,6 +118,7 @@ Future<Page<ManagedProduct>> products({String query = '', bool includeArchived =
 Future<ManagedProduct> getProduct(String productId);
 Future<ManagedProduct> saveProduct(ProductInput p);
     // create or update in one call: fields (including required pharmacistId), variants (add/edit/archive), new image files, removed images, image order.
+    // An existing Variant needs loadedStock (the stock its form loaded); stock is compare-and-set: the save writes it only while the current stock is still loadedStock (or already the new value, so a retry is safe). Otherwise, or if loadedStock is missing, or stock is below 0, it throws ValidationException('stock'); on a conflict the form must reload; blank name or sizeLabel throws ValidationException('name' / 'sizeLabel').
     // Rows are written first, then images; a failed upload throws PartialSaveException(product).
 Future<void> setArchived(String productId, bool archived);
 Future<void> deleteProduct(String productId);   // throws HasOrdersException; archive instead
@@ -138,7 +139,7 @@ Order management for the Admin goes through `OrderRepository`, where RLS gives t
 ## Shared types
 - `Page<T>`: items, page, hasMore.
 - `AppException` (sealed, each with `message`):
-  - Offline, InvalidCredentials, EmailNotConfirmed, EmailInUse, WeakPassword, Permission, Banned
+  - Offline, InvalidCredentials, EmailNotConfirmed, EmailInUse, WeakPassword, RateLimited, Permission, Banned
   - OutOfStock(variantId), Unavailable(variantId), CardDeclined
   - InvalidTransition, AlreadyReviewed, HasOrders, InUse, PartialSave, Validation(field)
   - Unknown

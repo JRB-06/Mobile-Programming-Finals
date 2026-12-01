@@ -389,6 +389,7 @@ void main() {
       const PartialSaveException(
         ManagedProduct(id: 'p', pharmacistId: 'ph', name: 'n', description: ''),
       ),
+      const RateLimitedException(),
       const ValidationException('email', 'Enter an email'),
       const UnknownException('boom'),
     ];
@@ -410,6 +411,7 @@ void main() {
         HasOrdersException() ||
         InUseException() ||
         PartialSaveException() ||
+        RateLimitedException() ||
         ValidationException() ||
         UnknownException() => e.runtimeType,
       };
