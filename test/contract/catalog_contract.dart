@@ -3,6 +3,7 @@ import 'package:los_pollos_hermanos/core/app_exception.dart';
 import 'package:los_pollos_hermanos/core/money.dart';
 import 'package:los_pollos_hermanos/core/tier.dart';
 import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
+import 'package:los_pollos_hermanos/data/fake/fake_store.dart';
 import 'package:los_pollos_hermanos/data/repositories.dart';
 import 'package:los_pollos_hermanos/models/page.dart';
 import 'package:los_pollos_hermanos/models/product.dart';
@@ -26,6 +27,21 @@ Future<List<ProductCard>> _allProducts(
     all.addAll(page.items);
   } while (page.hasMore);
   return all;
+}
+
+/// Products with a live Variant of [tier] (judged by Tier.fromPurity, as the
+/// Fake does) must be exactly the products the tier filter returns.
+Future<void> _expectTierFilter(CatalogRepository c, Tier tier) async {
+  final expected = <String>{};
+  for (final card in await _allProducts(c)) {
+    final detail = await c.getProduct(card.id);
+    if (detail.variants.any((v) => Tier.fromPurity(v.purity) == tier)) {
+      expected.add(card.id);
+    }
+  }
+  final got = await _allProducts(c, filter: ProductFilter(tier: tier));
+  expect(expected, isNotEmpty);
+  expect(got.map((p) => p.id).toSet(), expected);
 }
 
 /// A catalog read needs a signed-in user.
@@ -52,8 +68,9 @@ void catalogContract(EnvFactory makeEnv) {
     test('pharmacists lists only non-archived pharmacists', () async {
       final c = await _catalog(makeEnv);
       final page = await c.pharmacists();
+      // Other rows (demo data) may share the project; judge only the fixtures.
       expect(
-        page.items.map((p) => p.id),
+        page.items.map((p) => p.id).where(SeedIds.pharmacistIds.contains),
         unorderedEquals(SeedIds.pharmacistIds),
       );
       expect(page.items.every((p) => !p.archived), isTrue);
@@ -125,6 +142,14 @@ void catalogContract(EnvFactory makeEnv) {
       );
     });
 
+    test('tier filter street returns exactly the products with a live street variant', () async {
+      await _expectTierFilter(await _catalog(makeEnv), Tier.street);
+    });
+
+    test('tier filter pharma returns exactly the products with a live pharma variant', () async {
+      await _expectTierFilter(await _catalog(makeEnv), Tier.pharma);
+    });
+
     test('category filter', () async {
       final c = await _catalog(makeEnv);
       expect(
@@ -149,16 +174,22 @@ void catalogContract(EnvFactory makeEnv) {
 
     test('paging: 20 with hasMore, then the remaining 5', () async {
       final c = await _catalog(makeEnv);
+      // Demo rows may add products beyond the fixtures, but not a third page.
+      final all = await _allProducts(c);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      expect(
+        all.where((p) => fixtureIds.contains(p.id)),
+        hasLength(SeedIds.visibleProductCount),
+      );
+      final total = all.length;
+      expect(total, lessThanOrEqualTo(40));
       final first = await c.searchProducts();
       expect(first.items, hasLength(20));
       expect(first.hasMore, isTrue);
       final second = await c.searchProducts(page: 1);
-      expect(second.items, hasLength(SeedIds.visibleProductCount - 20));
+      expect(second.items, hasLength(total - 20));
       expect(second.hasMore, isFalse);
-      expect(
-        {...first.items, ...second.items}.length,
-        SeedIds.visibleProductCount,
-      );
+      expect({...first.items, ...second.items}.length, total);
     });
 
     test('sort priceAsc and rating', () async {
@@ -177,7 +208,46 @@ void catalogContract(EnvFactory makeEnv) {
         c,
         filter: const ProductFilter(sort: ProductSort.rating),
       );
-      expect(byRating.first.id, SeedIds.reviewedProductId);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      expect(
+        byRating.firstWhere((p) => fixtureIds.contains(p.id)).id,
+        SeedIds.reviewedProductId,
+      );
+    });
+
+    test('sort newest: last-created fixture first', () async {
+      final c = await _catalog(makeEnv);
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      final newest = await _allProducts(
+        c,
+        filter: const ProductFilter(sort: ProductSort.newest),
+      );
+      expect(
+        newest.map((p) => p.id).where(fixtureIds.contains),
+        orderedEquals([
+          for (var n = SeedIds.visibleProductCount; n >= 1; n--)
+            SeedIds.productId(n),
+        ]),
+      );
+    });
+
+    test('sort priceDesc: highest minPrice first', () async {
+      final c = await _catalog(makeEnv);
+      final desc = await _allProducts(
+        c,
+        filter: const ProductFilter(sort: ProductSort.priceDesc),
+      );
+      for (var i = 1; i < desc.length; i++) {
+        expect(
+          desc[i - 1].minPrice.compareTo(desc[i].minPrice),
+          greaterThanOrEqualTo(0),
+        );
+      }
+      // Fixture minPrices: product 25 is 350 (highest), product 1 is 120 (lowest).
+      final fixtureIds = FakeStore.seeded(latency: Duration.zero).products.keys;
+      final fixtures = desc.where((p) => fixtureIds.contains(p.id)).toList();
+      expect(fixtures.first.id, SeedIds.productId(25));
+      expect(fixtures.last.id, SeedIds.orderedProductId);
     });
 
     test('archived pharmacist and archived product never appear', () async {
@@ -233,6 +303,7 @@ void catalogContract(EnvFactory makeEnv) {
       final reviews = await c.productReviews(SeedIds.reviewedProductId);
       expect(reviews.items, hasLength(1));
       expect(reviews.items.single.rating, 5);
+      expect(reviews.items.single.variantLabel, '90.0% · 50ml');
     });
   });
 }

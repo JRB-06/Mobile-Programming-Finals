@@ -51,22 +51,25 @@ Future<void> seedCatalog(SupabaseEnv env) async {
         },
   ]);
 
-  final order = s.orders[SeedIds.deliveredOrderId]!;
-  final items = s.orderItems.values.where((i) => i.orderId == order.id);
+  // The paid order is what makes SeedIds.orderedProductId an ordered Product.
+  final seeded = [SeedIds.deliveredOrderId, SeedIds.paidOrderId];
+  final items = s.orderItems.values.where((i) => seeded.contains(i.orderId));
   await up('orders', [
-    {
-      'id': order.id,
-      'customer_id': reviewerId,
-      'status': 'delivered',
-      'subtotal': _money(order.subtotal),
-      'shipping_fee': _money(order.shippingFee),
-      'total': _money(order.total),
-      'shipping_address': s.orderAddresses[order.id]!.toJson(),
-      'card_brand': 'visa',
-      'card_last4': '4242',
-      'created_at': order.createdAt.toIso8601String(),
-      'status_updated_at': order.statusUpdatedAt!.toIso8601String(),
-    },
+    for (final order in [for (final id in seeded) s.orders[id]!])
+      {
+        'id': order.id,
+        'customer_id': reviewerId,
+        'status': order.status.name,
+        'subtotal': _money(order.subtotal),
+        'shipping_fee': _money(order.shippingFee),
+        'total': _money(order.total),
+        'shipping_address': s.orderAddresses[order.id]!.toJson(),
+        'card_brand': 'visa',
+        'card_last4': '4242',
+        'created_at': order.createdAt.toIso8601String(),
+        'status_updated_at': (order.statusUpdatedAt ?? order.createdAt)
+            .toIso8601String(),
+      },
   ]);
   await up('order_items', items.map((i) => i.toJson()));
   await up('reviews', [
@@ -78,6 +81,7 @@ Future<void> seedCatalog(SupabaseEnv env) async {
         'customer_id': reviewerId,
         'rating': r.review.rating,
         'comment': r.review.comment,
+        'variant_label': r.review.variantLabel,
         'created_at': r.review.createdAt.toIso8601String(),
       },
   ]);

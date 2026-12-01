@@ -8,7 +8,9 @@ import 'package:uuid/uuid.dart';
 import 'contract_env.dart';
 
 /// AdminRepository behaviour every adapter must have (Admin only).
-void adminContract(EnvFactory makeEnv) {
+/// [seedDependent] false skips the tests that name Fake seed ids (#19 aligns the Supabase seed).
+void adminContract(EnvFactory makeEnv, {bool seedDependent = true}) {
+  final seedSkip = seedDependent ? null : '#19 seed';
   group('AdminRepository contract', () {
     test(
       'customers lists Customers only, with order counts and ban flags',
@@ -27,6 +29,7 @@ void adminContract(EnvFactory makeEnv) {
         final bram = (await env.admin.customers(query: 'bram')).items.single;
         expect(bram.isBanned, isTrue);
       },
+      skip: seedSkip,
     );
 
     test(
@@ -43,6 +46,7 @@ void adminContract(EnvFactory makeEnv) {
         await env.signInAs(SeedIds.customerEmail);
         expect((await env.auth.watchUser().first)?.isBanned, isFalse);
       },
+      skip: seedSkip,
     );
 
     test('setBanned refuses to ban an admin', () async {
@@ -53,7 +57,7 @@ void adminContract(EnvFactory makeEnv) {
         throwsA(isA<PermissionException>()),
       );
       expect((await env.auth.watchUser().first)?.isBanned, isFalse);
-    });
+    }, skip: seedSkip);
 
     test('setShippingFee changes the fee checkout quotes', () async {
       final env = await makeEnv();
@@ -102,7 +106,7 @@ void adminContract(EnvFactory makeEnv) {
         OrderStatus.cancelled: 1,
       });
       expect(d.lowStockCount, 2);
-    });
+    }, skip: seedSkip);
 
     test('customerCount grows by one when a Customer signs up', () async {
       final env = await makeEnv();

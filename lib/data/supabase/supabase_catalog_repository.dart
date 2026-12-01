@@ -29,15 +29,14 @@ String catalogCacheKey(
 
 /// Escapes \, % and _ so a user's text matches literally inside LIKE.
 /// PostgREST also turns * into %, so a typed * becomes _ (any one character).
-String _like(String q) => q
+String likeEscape(String q) => q
     .replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')
     .replaceAll('*', '_');
 
 /// The PostgREST `or` filter for the pharmacist search box.
-@visibleForTesting
 String pharmacistOrFilter(String query) {
   // Inside double quotes PostgREST only treats \ and " specially.
-  final v = _like(query.trim())
+  final v = likeEscape(query.trim())
       .replaceAllMapped(RegExp(r'[\\"]'), (m) => '\\${m[0]}');
   return 'name.ilike."%$v%",specialty.ilike."%$v%"';
 }
@@ -87,7 +86,7 @@ class SupabaseCatalogRepository implements CatalogRepository {
       fetch: () async {
         var q = _client.from('product_cards').select();
         if (query.trim().isNotEmpty) {
-          q = q.ilike('name', '%${_like(query.trim())}%');
+          q = q.ilike('name', '%${likeEscape(query.trim())}%');
         }
         if (filter.pharmacistId != null) {
           q = q.eq('pharmacist_id', filter.pharmacistId!);
@@ -118,48 +117,82 @@ class SupabaseCatalogRepository implements CatalogRepository {
 
   // Reads skip postgrest's backoff retry (7s) so an offline call reaches the cache at once.
   @override
-  Future<ProductDetail> getProduct(String productId) => guardCall(() async {
-    _requireUuid(productId);
-    final card = await _visibleCard(productId);
-    final extra = await _client
-        .from('products')
-        .select(
-          'description, product_images(path, sort_order), product_variants(*)',
-        )
-        .eq('id', productId)
-        .eq('product_variants.archived', false)
-        .order('purity', referencedTable: 'product_variants', ascending: false)
-        .order('sort_order', referencedTable: 'product_images')
-        .order('id', referencedTable: 'product_images')
-        .single()
-        .retry(enabled: false, requestTimeout: readTimeout);
-    return ProductDetail.fromJson({
-      ..._cardJson(card),
-      'description': extra['description'],
-      'images': [
-        for (final i in extra['product_images'] as List)
-          _url(i['path'] as String)!,
-      ],
-      'variants': extra['product_variants'],
-    });
-  });
+  Future<ProductDetail> getProduct(String productId) => guardCall(
+    () async {
+      _requireUuid(productId);
+      final card = await _visibleCard(productId);
+      final extra = await _client
+          .from('products')
+          .select(
+            'description, product_images(path, sort_order), product_variants(*)',
+          )
+          .eq('id', productId)
+          .eq('product_variants.archived', false)
+          .order(
+            'purity',
+            referencedTable: 'product_variants',
+            ascending: false,
+          )
+          .order('sort_order', referencedTable: 'product_images')
+          .order('id', referencedTable: 'product_images')
+          .single()
+          .retry(enabled: false, requestTimeout: readTimeout);
+      final detail = ProductDetail.fromJson({
+        ..._cardJson(card),
+        'description': extra['description'],
+        'images': [
+          for (final i in extra['product_images'] as List)
+            _url(i['path'] as String)!,
+        ],
+        'variants': extra['product_variants'],
+      });
+      try {
+        await _local.db.insert('cached_product_details', {
+          'id': productId,
+          'json': jsonEncode(detail.toJson()),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } catch (_) {
+        // The fetched data is good even if it could not be cached.
+      }
+      return detail;
+    },
+    fallback: () async {
+      final rows = await _local.db.query(
+        'cached_product_details',
+        where: 'id = ?',
+        whereArgs: [productId],
+      );
+      if (rows.isEmpty) return null;
+      return ProductDetail.fromJson(
+        jsonDecode(rows.first['json']! as String) as _Row,
+      );
+    },
+  );
 
   @override
   Future<Page<Review>> productReviews(String productId, {int page = 0}) {
     page = page < 0 ? 0 : page;
-    return guardCall(() async {
-      _requireUuid(productId);
-      await _visibleCard(productId);
-      final rows = await _client
-          .from('reviews')
-          .select('id, product_id, rating, comment, created_at')
-          .eq('product_id', productId)
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .range(page * pageSize, page * pageSize + pageSize)
-          .retry(enabled: false, requestTimeout: readTimeout);
-      return _toPage(rows, page, Review.fromJson);
-    });
+    return _cached(
+      table: 'cached_reviews',
+      key: catalogCacheKey('reviews', productId, null, page),
+      page: page,
+      fromJson: Review.fromJson,
+      toJson: (r) => r.toJson(),
+      fetch: () async {
+        _requireUuid(productId);
+        await _visibleCard(productId);
+        return _client
+            .from('reviews')
+            .select(
+              'id, product_id, rating, comment, variant_label, created_at',
+            )
+            .eq('product_id', productId)
+            .order('created_at', ascending: false)
+            .order('id', ascending: false)
+            .range(page * pageSize, page * pageSize + pageSize)
+            .retry(enabled: false, requestTimeout: readTimeout);
+      },
+    );
   }
 
   @override

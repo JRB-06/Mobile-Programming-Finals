@@ -40,6 +40,7 @@ Future<void> editVariant(
             sizeLabel: v.sizeLabel,
             price: v.id == variantId ? price ?? v.price : v.price,
             stock: v.id == variantId ? stock ?? v.stock : v.stock,
+            loadedStock: v.stock,
             archived: v.archived,
           ),
       ],

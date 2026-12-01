@@ -16,6 +16,39 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _id = '11111111-1111-1111-1111-111111111111';
 
+/// A PostgREST body for each table the detail and review reads hit.
+String _stubBody(String table) => jsonEncode(switch (table) {
+  'product_cards' => {
+    'id': _id,
+    'name': 'Blue',
+    'pharmacist_id': 'ph1',
+    'pharmacist_name': 'Walter',
+    'pharmacist_photo_url': 'u',
+    'min_price': 450,
+    'max_price': '900.50',
+    'best_tier': 'blue_sky',
+    'in_stock': true,
+    'rating': 4,
+    'review_count': 1,
+    'tiers': ['blue_sky'],
+  },
+  'products' => {
+    'description': 'd',
+    'product_images': <Object>[],
+    'product_variants': <Object>[],
+  },
+  _ => [
+    {
+      'id': 'r1',
+      'product_id': _id,
+      'rating': 5,
+      'comment': 'ok',
+      'variant_label': null,
+      'created_at': '2026-01-01T00:00:00Z',
+    },
+  ],
+});
+
 void main() {
   setUpAll(() => sqfliteFfiInit());
 
@@ -141,11 +174,19 @@ void main() {
 
   test('open creates the cache tables and clearAll empties them', () async {
     await local.db.insert('cached_categories', {'id': 'c', 'json': '{}'});
+    await local.db.insert('cached_product_details', {'id': 'p', 'json': '{}'});
+    await local.db.insert('cached_reviews', {
+      'key': 'k',
+      'json': '{}',
+      'cached_at': 0,
+    });
     await local.clearAll();
     for (final t in [
       'cached_product_cards',
       'cached_pharmacists',
       'cached_categories',
+      'cached_product_details',
+      'cached_reviews',
     ]) {
       expect(await local.db.query(t), isEmpty, reason: t);
     }
@@ -268,6 +309,94 @@ void main() {
       'variants': <Object>[],
     });
     expect(detail.pharmacistPhotoUrl, 'u');
+  });
+
+  test('upgrading a v2 database adds the detail and review caches', () async {
+    final path =
+        '${Directory.systemTemp.path}/v2_${DateTime.now().microsecondsSinceEpoch}.db';
+    addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
+    final v3 = await LocalDb.open(path: path, factory: databaseFactoryFfi);
+    await v3.db.execute('DROP TABLE cached_product_details');
+    await v3.db.execute('DROP TABLE cached_reviews');
+    await v3.db.execute('PRAGMA user_version = 2');
+    await v3.close();
+
+    final up = await LocalDb.open(path: path, factory: databaseFactoryFfi);
+    addTearDown(up.close);
+    expect(await up.db.query('cached_product_details'), isEmpty);
+    expect(await up.db.query('cached_reviews'), isEmpty);
+  });
+
+  group('product detail and reviews', () {
+    late HttpServer api;
+    late SupabaseClient apiClient;
+    late SupabaseCatalogRepository apiRepo;
+    var online = true;
+    var status = 200;
+
+    setUp(() async {
+      online = true;
+      status = 200;
+      api = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      api.listen((req) async {
+        if (!online) {
+          // Drop the connection, as a lost network would.
+          final socket = await req.response.detachSocket(writeHeaders: false);
+          socket.destroy();
+          return;
+        }
+        req.response.statusCode = status;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          status == 200
+              ? _stubBody(req.uri.pathSegments.last)
+              : '{"msg":"boom"}',
+        );
+        await req.response.close();
+      });
+      apiClient = SupabaseClient('http://127.0.0.1:${api.port}', 'anon');
+      apiRepo = SupabaseCatalogRepository(apiClient, local);
+    });
+
+    tearDown(() async {
+      await apiClient.dispose();
+      await api.close(force: true);
+    });
+
+    test('the last read comes back when the network then fails', () async {
+      final detail = await apiRepo.getProduct(_id);
+      final reviews = await apiRepo.productReviews(_id);
+      online = false;
+      expect(await apiRepo.getProduct(_id), detail);
+      expect((await apiRepo.productReviews(_id)).items, reviews.items);
+    });
+
+    test('a page or product that was never read is still offline', () async {
+      await apiRepo.productReviews(_id);
+      online = false;
+      await expectLater(
+        apiRepo.productReviews(_id, page: 1),
+        throwsA(isA<OfflineException>()),
+      );
+      await expectLater(
+        apiRepo.getProduct('22222222-2222-2222-2222-222222222222'),
+        throwsA(isA<OfflineException>()),
+      );
+    });
+
+    test('a server error is not replaced by the cache', () async {
+      await apiRepo.getProduct(_id);
+      await apiRepo.productReviews(_id);
+      status = 500;
+      await expectLater(
+        apiRepo.getProduct(_id),
+        throwsA(isA<UnknownException>()),
+      );
+      await expectLater(
+        apiRepo.productReviews(_id),
+        throwsA(isA<UnknownException>()),
+      );
+    });
   });
 
   test('pageSize is shared with the Fakes', () => expect(pageSize, 20));

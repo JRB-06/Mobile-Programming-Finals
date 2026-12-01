@@ -9,6 +9,21 @@ void main() {
     expect(OrderStatus.delivered.next, isNull);
     expect(OrderStatus.cancelled.next, isNull);
   });
+  test(
+    'timeline lists the statuses reached, cancelled shows paid then cancelled',
+    () {
+      expect(OrderStatus.paid.timeline, [OrderStatus.paid]);
+      expect(OrderStatus.shipped.timeline, [
+        OrderStatus.paid,
+        OrderStatus.packed,
+        OrderStatus.shipped,
+      ]);
+      expect(OrderStatus.cancelled.timeline, [
+        OrderStatus.paid,
+        OrderStatus.cancelled,
+      ]);
+    },
+  );
   test('customers can cancel only before Shipped', () {
     expect(OrderStatus.paid.canCustomerCancel, isTrue);
     expect(OrderStatus.packed.canCustomerCancel, isTrue);

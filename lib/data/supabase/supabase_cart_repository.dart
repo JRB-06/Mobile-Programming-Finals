@@ -153,6 +153,17 @@ class SupabaseCartRepository implements CartRepository {
     await _notify();
   }
 
+  /// Drops the Cart lines of the ordered Variants, whole, as the Fake does;
+  /// lines of other Variants stay.
+  Future<void> removeOrdered(Iterable<String> variantIds) async {
+    await _local.db.transaction((txn) async {
+      for (final id in variantIds) {
+        await txn.delete('cart_items', where: 'variant_id = ?', whereArgs: [id]);
+      }
+    });
+    await _notify();
+  }
+
   /// [localOnly] skips the network: a change shows at once, the live read follows.
   Future<Cart> _read({bool localOnly = false}) async {
     final rows = await _local.db.query(

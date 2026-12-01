@@ -155,12 +155,17 @@ The tests in `test/integration` run against a hosted Supabase test project. Use 
 2. Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` from the test project. The service role key bypasses RLS, so keep it out of the app and out of git.
 3. Link the CLI to the test project: `npx supabase link --project-ref <test-project-ref>`. Run `npx supabase login` once before this. `supabase/config.jsonc` is committed, so `init` is not needed. Check which project is linked before you continue, because `db push` changes whatever project is linked, and pushing to the real project is a mistake.
 4. Push the migrations: `npx supabase db push --remote`. Without `--remote`, CLI v3 targets a local Docker database.
-5. Run `flutter test test/integration --concurrency=1`. They carry the `integration` tag, so `flutter test -t integration --concurrency=1` also works. Keep `--concurrency=1`: `fixture_test` inserts pharmacists and products, and the catalog suite counts them when the two run in parallel.
-6. For unit tests only, run `flutter test --exclude-tags integration`. A plain `flutter test` also runs the integration files in parallel when `env.test.json` exists.
+5. Run `flutter test test/integration`. They carry the `integration` tag, so `flutter test -t integration` also works. `fixture_test` inserts pharmacists and products, and the catalog suite counts them, so the files must not run in parallel.
+6. For unit tests only, run `flutter test --exclude-tags integration`. A plain `flutter test` also runs the integration files when `env.test.json` exists.
 
 Without `env.test.json` the tests skip.
 
-The catalog suite seeds the `SeedIds` fixtures and expects exactly 4 active pharmacists and 25 visible products. If an interrupted run leaves extra pharmacists or products behind, the pharmacist and paging tests fail. Delete the rows whose ids are not in `SeedIds` from the test project, then run again.
+The catalog suite seeds the `SeedIds` fixtures and checks only those rows, so the demo data can share the project. Paging expects all 25 visible fixtures and at most 40 products in total. The inventory suite deletes every pharmacist, category and product that is neither a fixture nor a demo row (matched by name from `docs/mock-data`). `dart_test.yaml` sets `concurrency: 1`, so plain `flutter test` runs test files one at a time. No flag is needed: the files share one project and fail when they run in parallel.
+
+## 12. Demo data (seed tool)
+`dart run tool/seed.dart` loads `docs/mock-data/*.csv` into the project, including the Admin `admin@lospollos.test`. It reads `env.test.json` by default; pass `--env <file>` for another project. A second run adds nothing and resets the seeded Orders to their CSV status.
+
+Never put `SUPABASE_SERVICE_ROLE_KEY` in `env.json`: that file goes to `--dart-define-from-file`, so the key would ship inside the app.
 
 ## Troubleshooting
 

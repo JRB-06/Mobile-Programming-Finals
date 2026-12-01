@@ -265,8 +265,10 @@ void main() {
       productId: 'p1',
       rating: 5,
       comment: 'ok',
+      variantLabel: 'Pharma 450',
       createdAt: DateTime.utc(2026, 11, 28),
     );
+    expect(review.toJson()['variant_label'], 'Pharma 450');
     expect(Review.fromJson(_wire(review.toJson())), review);
   });
 
@@ -387,6 +389,7 @@ void main() {
       const PartialSaveException(
         ManagedProduct(id: 'p', pharmacistId: 'ph', name: 'n', description: ''),
       ),
+      const RateLimitedException(),
       const ValidationException('email', 'Enter an email'),
       const UnknownException('boom'),
     ];
@@ -408,6 +411,7 @@ void main() {
         HasOrdersException() ||
         InUseException() ||
         PartialSaveException() ||
+        RateLimitedException() ||
         ValidationException() ||
         UnknownException() => e.runtimeType,
       };

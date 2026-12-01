@@ -5,6 +5,9 @@ import 'package:los_pollos_hermanos/data/fake/fake_seed.dart';
 
 import 'contract_env.dart';
 
+Future<String> _myId(ContractEnv env) async =>
+    (await env.auth.watchUser().first)!.id;
+
 Future<int> _stock(ContractEnv env, String productId, String variantId) async =>
     (await env.catalog.getProduct(productId)).variants
         .firstWhere((v) => v.id == variantId)
@@ -16,8 +19,9 @@ void orderContract(EnvFactory makeEnv) {
     test('a Customer lists only their own Orders, newest first', () async {
       final env = await makeEnv();
       await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       final all = (await env.orders.list()).items;
-      expect(all.every((o) => o.customerId == SeedIds.customerId), isTrue);
+      expect(all.every((o) => o.customerId == me), isTrue);
       expect(
         all.map((o) => o.id),
         containsAll([
@@ -41,8 +45,9 @@ void orderContract(EnvFactory makeEnv) {
     test("a Customer's list never holds another user's Orders", () async {
       final env = await makeEnv();
       await env.signInAs(SeedIds.bannedEmail);
+      final me = await _myId(env);
       final items = (await env.orders.list()).items;
-      expect(items.every((o) => o.customerId == SeedIds.bannedId), isTrue);
+      expect(items.every((o) => o.customerId == me), isTrue);
       expect(items.map((o) => o.id), isNot(contains(SeedIds.paidOrderId)));
     });
 
@@ -58,6 +63,15 @@ void orderContract(EnvFactory makeEnv) {
           SeedIds.deliveredOrderId,
           SeedIds.cancelledOrderId,
         ]),
+      );
+      final cancelled = await env.orders.list(status: OrderStatus.cancelled);
+      expect(
+        cancelled.items.every((o) => o.status == OrderStatus.cancelled),
+        isTrue,
+      );
+      expect(
+        cancelled.items.map((o) => o.id),
+        contains(SeedIds.cancelledOrderId),
       );
     });
 
@@ -92,7 +106,8 @@ void orderContract(EnvFactory makeEnv) {
         final env = await makeEnv();
         await env.signInAs(SeedIds.adminEmail);
         final d = await env.orders.get(SeedIds.deliveredOrderId);
-        expect(d.customer?.id, SeedIds.customerId);
+        expect(d.customer?.id, d.order.customerId);
+        expect(d.customer?.email, SeedIds.customerEmail);
         expect(d.reviewableItemIds, isEmpty);
       },
     );
@@ -133,8 +148,10 @@ void orderContract(EnvFactory makeEnv) {
 
     test('a banned Customer can still cancel their own Order', () async {
       final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       await env.signInAs(SeedIds.adminEmail);
-      await env.admin.setBanned(SeedIds.customerId, true);
+      await env.admin.setBanned(me, true);
       await env.signInAs(SeedIds.customerEmail);
       final o = await env.orders.cancel(SeedIds.paidOrderId);
       expect(o.status, OrderStatus.cancelled);
@@ -142,8 +159,10 @@ void orderContract(EnvFactory makeEnv) {
 
     test('a banned Customer cannot review', () async {
       final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      final me = await _myId(env);
       await env.signInAs(SeedIds.adminEmail);
-      await env.admin.setBanned(SeedIds.customerId, true);
+      await env.admin.setBanned(me, true);
       await env.signInAs(SeedIds.customerEmail);
       await expectLater(
         env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 5),
@@ -230,6 +249,18 @@ void orderContract(EnvFactory makeEnv) {
     });
 
     test(
+      'advance on a delivered Order as a Customer throws PermissionException',
+      () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.customerEmail);
+        await expectLater(
+          env.orders.advance(SeedIds.deliveredOrderId),
+          throwsA(isA<PermissionException>()),
+        );
+      },
+    );
+
+    test(
       'the Admin advances paid to packed, then through to delivered',
       () async {
         final env = await makeEnv();
@@ -293,10 +324,13 @@ void orderContract(EnvFactory makeEnv) {
       () async {
         final env = await makeEnv();
         await env.signInAs(SeedIds.customerEmail);
-        final productId = (await env.orders.get(SeedIds.deliveredOrderId)).items
-            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId)
-            .productId;
+        final item = (await env.orders.get(SeedIds.deliveredOrderId)).items
+            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId);
+        final productId = item.productId;
         final before = await env.catalog.getProduct(productId);
+        final seen = (await env.catalog.productReviews(productId)).items
+            .map((r) => r.id)
+            .toSet();
         await env.orders.review(SeedIds.unreviewedDeliveredItemId, rating: 4);
         final p = await env.catalog.getProduct(productId);
         expect(p.reviewCount, before.reviewCount + 1);
@@ -310,6 +344,12 @@ void orderContract(EnvFactory makeEnv) {
         expect(
           (await env.orders.get(SeedIds.deliveredOrderId)).reviewableItemIds,
           isEmpty,
+        );
+        expect(
+          (await env.catalog.productReviews(productId)).items
+              .firstWhere((r) => !seen.contains(r.id))
+              .variantLabel,
+          item.variantLabel,
         );
       },
     );
@@ -330,6 +370,42 @@ void orderContract(EnvFactory makeEnv) {
         );
       }
     });
+
+    test('a comment over 1000 characters throws ValidationException', () async {
+      final env = await makeEnv();
+      await env.signInAs(SeedIds.customerEmail);
+      await expectLater(
+        env.orders.review(
+          SeedIds.unreviewedDeliveredItemId,
+          rating: 5,
+          comment: 'x' * 1001,
+        ),
+        throwsA(
+          isA<ValidationException>().having((e) => e.field, 'field', 'comment'),
+        ),
+      );
+    });
+
+    for (final (input, stored) in [('   ', null), ('Nice ', 'Nice')]) {
+      test('comment "$input" is stored as $stored', () async {
+        final env = await makeEnv();
+        await env.signInAs(SeedIds.customerEmail);
+        final productId = (await env.orders.get(SeedIds.deliveredOrderId)).items
+            .firstWhere((i) => i.id == SeedIds.unreviewedDeliveredItemId)
+            .productId;
+        final seen = (await env.catalog.productReviews(productId)).items
+            .map((r) => r.id)
+            .toSet();
+        await env.orders.review(
+          SeedIds.unreviewedDeliveredItemId,
+          rating: 5,
+          comment: input,
+        );
+        final mine = (await env.catalog.productReviews(productId)).items
+            .firstWhere((r) => !seen.contains(r.id));
+        expect(mine.comment, stored);
+      });
+    }
 
     test('the Admin cannot review', () async {
       final env = await makeEnv();

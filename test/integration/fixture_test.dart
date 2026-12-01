@@ -203,6 +203,7 @@ void main() {
       final item = await seedDeliveredOrderItem(a, s);
       Map<String, dynamic> review() => {
             'order_item_id': item, 'product_id': s['product'], 'customer_id': a, 'rating': 5,
+            'variant_label': 'x',
           };
       await backend.insertRow('reviews', review());
       await expectLater(backend.service.from('reviews').insert(review()), code('23505'));

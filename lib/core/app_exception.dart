@@ -112,6 +112,13 @@ final class ValidationException extends AppException {
   final String message;
 }
 
+/// Supabase is throttling auth emails or requests: waiting a minute helps.
+final class RateLimitedException extends AppException {
+  const RateLimitedException();
+  @override
+  String get message => 'Too many attempts. Wait a minute and try again.';
+}
+
 final class UnknownException extends AppException {
   const UnknownException(this.cause);
   final Object cause;

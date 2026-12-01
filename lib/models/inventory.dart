@@ -37,6 +37,9 @@ abstract class VariantInput with _$VariantInput {
     required String sizeLabel,
     @MoneyConverter() required Money price,
     required int stock,
+
+    /// Stock the Admin's form started from. Required when id != null; the save fails with a stock ValidationException if the stock changed since.
+    @JsonKey(includeIfNull: false) int? loadedStock,
     @Default(false) bool archived,
   }) = _VariantInput;
 

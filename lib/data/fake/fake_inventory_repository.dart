@@ -12,6 +12,9 @@ import 'fake_store.dart';
 /// Low stock means a live (non-archived) Variant with stock at or below this.
 const lowStockLimit = 5;
 
+/// Most images one Product may hold.
+const maxProductImages = 5;
+
 bool isLowStock(Variant v) => !v.archived && v.stock <= lowStockLimit;
 
 /// Behaviour notes:
@@ -113,6 +116,9 @@ class FakeInventoryRepository implements InventoryRepository {
       }
     }
 
+    if (input.name.trim().isEmpty) {
+      throw const ValidationException('name', 'Name cannot be empty');
+    }
     for (final v in input.variants) {
       if (v.purity < 0 || v.purity > 100) {
         throw const ValidationException(
@@ -126,8 +132,24 @@ class FakeInventoryRepository implements InventoryRepository {
           'Price must be more than zero',
         );
       }
-      if (v.stock < 0) {
+      final vid = v.id;
+      final loaded = v.loadedStock;
+      if (v.stock < 0 || (vid != null && loaded == null)) {
         throw const ValidationException('stock', 'Stock cannot be negative');
+      }
+      if (v.sizeLabel.trim().isEmpty) {
+        throw const ValidationException(
+          'sizeLabel',
+          'Size label cannot be empty',
+        );
+      }
+      // A retry of a committed save finds stock == v.stock and succeeds.
+      final cur = vid == null ? null : store.variants[vid]!.stock;
+      if (cur != null && cur != loaded && cur != v.stock) {
+        throw const ValidationException(
+          'stock',
+          'Stock changed since you opened this product. Reload and try again.',
+        );
       }
     }
     final cid = input.categoryId;
@@ -143,6 +165,9 @@ class FakeInventoryRepository implements InventoryRepository {
         'products/$id/${f.path.split(RegExp(r'[\\/]')).last}',
     ];
     final all = [...kept, ...added];
+    if (all.length > maxProductImages) {
+      throw const ValidationException('images', 'At most 5 images per product');
+    }
     final images = [
       ...input.imageOrder.where(all.contains),
       ...all.where((path) => !input.imageOrder.contains(path)),
@@ -224,6 +249,12 @@ class FakeInventoryRepository implements InventoryRepository {
     final id = c.id ?? const Uuid().v4();
     if (c.id != null && !store.categories.containsKey(id)) {
       throw UnavailableException(id);
+    }
+    if (store.categories.values.any((x) => x.id != id && x.name == c.name)) {
+      throw const ValidationException(
+        'name',
+        'A category with this name already exists.',
+      );
     }
     final saved = Category(id: id, name: c.name, icon: c.icon);
     store.categories[id] = saved;

@@ -17,7 +17,7 @@ The app talks to Supabase directly through `supabase_flutter`. RLS guards everyt
 ### RPC functions (`security definer`, each checks the caller itself)
 | Function | Caller | Does |
 |---|---|---|
-| `place_order(order_id uuid, items jsonb [{variant_id, qty}], address_id uuid, card_id uuid) → order_id` | Customer, not banned | Locks the Variants (`for update`), checks Stock and that nothing is Archived, decrements Stock, reads the Shipping Fee, computes Subtotal and Order Total, and writes the Order + Order Items (with snapshots). **Idempotent**: the app generates `order_id` once per tap, so a retry with the same id returns the existing Order. Errors: `OUT_OF_STOCK:<variant_id>`, `UNAVAILABLE:<variant_id>`, `CARD_DECLINED`, `BANNED`, `EMPTY_CART`. |
+| `place_order(order_id uuid, items jsonb [{variant_id, qty}], address_id uuid, card_id uuid) → order_id` | Customer, not banned | Locks the Variants (`for update`), checks Stock and that nothing is Archived, decrements Stock, reads the Shipping Fee, computes Subtotal and Order Total, and writes the Order + Order Items (with snapshots). **Idempotent**: the app generates `order_id` once per tap, so a retry with the same id returns the existing Order. A retry returns the existing Order before any other check, so it works even after a ban or with a changed Cart. Duplicate Variant lines are merged, and qty must be 1 to 10000. Errors: `OUT_OF_STOCK:<variant_id>`, `UNAVAILABLE:<variant_id>`, `CARD_DECLINED`, `BANNED`, `EMPTY_CART`, `INVALID_ITEMS`, `INVALID_ORDER_ID`, and with errcode 42501 `NOT_AUTHENTICATED`, `ORDER_NOT_YOURS`, `ADDRESS_NOT_YOURS`, `CARD_NOT_YOURS`. |
 | `cancel_order(order_id)` | The buyer (before Shipped), Admin (before Delivered) | Sets Cancelled and restores Stock |
 | `set_order_status(order_id, status)` | Admin | Next step only: paid → packed → shipped → delivered |
 | `set_ban(user_id, banned bool)` · `set_shipping_fee(amount)` | Admin | |
@@ -27,7 +27,7 @@ The app talks to Supabase directly through `supabase_flutter`. RLS guards everyt
 - Catalog reads (logged-in users only; the `anon` role gets nothing): `pharmacists`, `product_cards` view, `products`, `product_variants`, `product_images`, `categories`, `reviews`. Customers see non-archived pharmacists and can filter `product_cards` by `pharmacist_id`; only the Admin may write pharmacists.
 - Search: `ilike '%q%'` on product name, filters on Category and Tier, sorted by newest, price or rating.
 - Paging: `.range(from, from+19)`, 20 per page.
-- Customer: own `addresses` and `cards`, own `orders` and `order_items` (read only), insert own `reviews`.
+- Customer: own `addresses` and `cards`, own `orders` and `order_items` (read only), write `reviews` only through the `review_order_item` RPC (direct insert, update and delete are revoked).
 - Admin: insert/update/delete on `products`, `product_variants`, `product_images` and `categories`. Read everything.
 - Storage: bucket `product-images` (path `{product_id}/...`) is public read by URL (fictional product photos), and only the Admin can write. Avatars go in bucket `avatars` (path `{user_id}/...`), and only the owner can write. Pharmacist photos are plain `photo_url` values (no Storage bucket).
 - `place_order` keeps its signature and still creates exactly one Order; it snapshots the source `pharmacist_name` onto each Order Item. The Cart is global, so one Order may contain lines from several pharmacists.
@@ -43,7 +43,7 @@ Phone ────────────────────────�
 │ features/ (screens)  ── frontend              │
 │   | Riverpod controllers (AsyncValue)         │
 │ data/ repositories   ── backend  ◄── the seam │
-│   ├── sqflite: cart, cached products/categories
+│   ├── sqflite: cart, cached catalog reads
 │   └── supabase_flutter ─────────────┐         │
 └─────────────────────────────────────│─────────┘
                                       ▼  HTTPS + JWT
@@ -73,7 +73,7 @@ Supabase: Auth (email, Google) · PostgREST + RPC · Storage
 | `settings` | single row: `shipping_fee numeric(10,2)` default 50 |
 | `orders` | id (from the app, used for idempotency), customer_id, `status`, subtotal, shipping_fee, total, `shipping_address jsonb` (snapshot), card_brand, card_last4, created_at, status_updated_at |
 | `order_items` | id, order_id, variant_id, product_id, product_name, `pharmacist_name`, variant_label, `unit_price`, qty |
-| `reviews` | id, `order_item_id` unique, product_id, customer_id, rating 1–5, comment, created_at |
+| `reviews` | id, `order_item_id` unique, product_id, customer_id, variant_label, rating 1–5, comment, created_at |
 
 - **Tier** is never stored. The `tier_of(purity)` SQL function and `Tier.fromPurity` in Dart use the same thresholds (<80, <99, ≥99), and a unit test pins the Dart side.
 - **View `product_cards`** (`security_invoker`): product + category + `pharmacist_id`, `pharmacist_name`, `pharmacist_photo_url` + min/max price + max purity + total available stock + average rating + review count, over products that aren't archived and whose pharmacist isn't archived. The pharmacist-products list and search read this view; the directory reads `pharmacists` directly. The Admin's product list reads `products` directly, so it sees archived ones too.
@@ -87,6 +87,8 @@ Supabase: Auth (email, Google) · PostgREST + RPC · Storage
 - `cached_product_cards(key pk, json, cached_at)`
 - `cached_pharmacists(key pk, json, cached_at)`
 - `cached_categories(id pk, json)`
+- `cached_product_details(id pk, json)`
+- `cached_reviews(key pk, json, cached_at)`
 
 The cart has **no server copy**: it is sent as `items` to `place_order`.
 

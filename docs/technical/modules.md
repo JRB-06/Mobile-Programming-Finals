@@ -25,7 +25,7 @@ Terms follow `docs/GLOSSARY.md`.
 | `OrderMath` | `OrderQuote quoteOrder({lines, shippingFee})` → subtotal, shippingFee, total | Matches `place_order` for the same input. **The database is authoritative**; this is only the Cart/Checkout preview. |
 | `Tier` | `enum Tier { street, pharma, blueSky }`, `Tier.fromPurity(num)` | 79.9 → street, 80 → pharma, 98.9 → pharma, 99 → blueSky. Same thresholds as SQL `tier_of`. |
 | `CardValidator` | `CardCheck checkCard(number, expMonth, expYear, cvv, {DateTime? now})` → `CardValid(brand, last4)` or `CardInvalid(field, message)` | Luhn, expiry not past, CVV 3–4 digits, brand from prefix (4 Visa, 51–55 Mastercard, 34/37 Amex). `4000000000000002` passes validation (it's declined later, at checkout). |
-| `OrderStatus` | `enum { paid, packed, shipped, delivered, cancelled }`, `next`, `canCustomerCancel`, `canAdminCancel` | One step forward at a time. Customers cancel only before `shipped`; the Admin before `delivered`. Nothing moves out of `delivered` or `cancelled`. |
+| `OrderStatus` | `enum { paid, packed, shipped, delivered, cancelled }`, `next`, `timeline`, `canCustomerCancel`, `canAdminCancel` | One step forward at a time. Customers cancel only before `shipped`; the Admin before `delivered`. Nothing moves out of `delivered` or `cancelled`. `timeline` lists the statuses reached (`[paid, cancelled]` once cancelled). |
 
 ## Repositories (`lib/data/repositories.dart`)
 
@@ -54,7 +54,7 @@ Future<List<Category>> categories();
 `Pharmacist`: id, name, photoUrl, specialty?, archived. `PharmacistInput(id?, name, photoUrl, specialty?)`: `id` null means create, otherwise update. `ProductFilter`: pharmacistId?, categoryId?, tier?, sort (newest / priceAsc / priceDesc / rating). Pages hold 20 items.
 `ProductCard`: id, name, imageUrl, categoryName, pharmacistId, pharmacistName, minPrice, maxPrice, bestTier, inStock, rating, reviewCount.
 `ProductDetail`: the `ProductCard` fields plus description, pharmacistPhotoUrl and Variants.
-Cached in sqflite: pharmacist directory pages, search pages and categories. Product detail and Reviews are not cached, so offline `getProduct` and `productReviews` throw `OfflineException`. Archived Pharmacists, Products and Variants never appear.
+Cached in sqflite: pharmacist directory pages, search pages, categories, Product detail and Review pages. Offline reads return the last cached copy and throw `OfflineException` only when nothing is cached. Archived Pharmacists, Products and Variants never appear.
 
 ### CartRepository (local only)
 ```dart
@@ -82,6 +82,10 @@ Errors:
 - `CardDeclinedException`: test number `…0002`.
 - `BannedException`.
 - `OfflineException`: retrying with the **same** `orderId` is always safe.
+- `ValidationException`: field `cart` for an empty Cart or a bad line, `address` or `card` when the Address or Card is missing or not the Customer's.
+- `PermissionException`: signed out, or the `orderId` belongs to another Customer.
+
+A retry with an `orderId` that already succeeded returns that Order and removes its Variants' lines from the Cart again.
 
 ### OrderRepository
 ```dart
@@ -89,9 +93,9 @@ Future<Page<Order>> list({OrderStatus? status, int page = 0});   // Customer: ow
 Future<OrderDetail> get(String orderId);       // items (with pharmacistName), address snapshot, card last4, timeline, reviewable items, customer (admin)
 Future<Order> cancel(String orderId);          // Customer before shipped, Admin before delivered; restores stock
 Future<Order> advance(String orderId);         // Admin only: the next status
-Future<void> review(String orderItemId, {required int rating, String? comment});   // Customer; delivered, once per item
+Future<void> review(String orderItemId, {required int rating, String? comment});   // Customer; delivered, once per item. The Review keeps the Variant bought (`variantLabel`)
 ```
-Errors: `InvalidTransitionException`, `AlreadyReviewedException`, `PermissionException`, `BannedException`.
+Errors: `InvalidTransitionException`, `AlreadyReviewedException`, `PermissionException`, `BannedException`, `ValidationException` (`rating`, `comment` over 1000 characters).
 
 ### AccountRepository (Customer self-service)
 ```dart
@@ -114,11 +118,12 @@ Future<Page<ManagedProduct>> products({String query = '', bool includeArchived =
 Future<ManagedProduct> getProduct(String productId);
 Future<ManagedProduct> saveProduct(ProductInput p);
     // create or update in one call: fields (including required pharmacistId), variants (add/edit/archive), new image files, removed images, image order.
+    // An existing Variant needs loadedStock (the stock its form loaded); stock is compare-and-set: the save writes it only while the current stock is still loadedStock (or already the new value, so a retry is safe). Otherwise, or if loadedStock is missing, or stock is below 0, it throws ValidationException('stock'); on a conflict the form must reload; blank name or sizeLabel throws ValidationException('name' / 'sizeLabel').
     // Rows are written first, then images; a failed upload throws PartialSaveException(product).
 Future<void> setArchived(String productId, bool archived);
 Future<void> deleteProduct(String productId);   // throws HasOrdersException; archive instead
 Future<List<LowStockVariant>> lowStock();       // non-archived variants with stock <= 5
-Future<Category> saveCategory(CategoryInput c);
+Future<Category> saveCategory(CategoryInput c); // a duplicate name throws ValidationException('name')
 Future<void> deleteCategory(String id);          // throws InUseException when Products use it
 ```
 
@@ -134,7 +139,7 @@ Order management for the Admin goes through `OrderRepository`, where RLS gives t
 ## Shared types
 - `Page<T>`: items, page, hasMore.
 - `AppException` (sealed, each with `message`):
-  - Offline, InvalidCredentials, EmailNotConfirmed, EmailInUse, WeakPassword, Permission, Banned
+  - Offline, InvalidCredentials, EmailNotConfirmed, EmailInUse, WeakPassword, RateLimited, Permission, Banned
   - OutOfStock(variantId), Unavailable(variantId), CardDeclined
   - InvalidTransition, AlreadyReviewed, HasOrders, InUse, PartialSave, Validation(field)
   - Unknown

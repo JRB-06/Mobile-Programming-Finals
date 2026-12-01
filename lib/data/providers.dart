@@ -16,10 +16,13 @@ import 'fake/fake_store.dart';
 import 'local/local_db.dart';
 import 'repositories.dart';
 import 'supabase/supabase_account_repository.dart';
+import 'supabase/supabase_admin_repository.dart';
 import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
-import 'supabase/supabase_repositories.dart';
+import 'supabase/supabase_checkout_repository.dart';
+import 'supabase/supabase_inventory_repository.dart';
+import 'supabase/supabase_order_repository.dart';
 
 const useFakeData = bool.fromEnvironment('FAKE_DATA');
 
@@ -62,25 +65,34 @@ final catalogRepositoryProvider = Provider<CatalogRepository>(
         ),
 );
 
+/// Shared so Checkout clears the same Cart (and watchers) the app shows.
+final _supabaseCartProvider = Provider<SupabaseCartRepository>(
+  (ref) => SupabaseCartRepository(
+    ref.watch(supabaseClientProvider),
+    ref.watch(localDbProvider),
+  ),
+);
+
 final cartRepositoryProvider = Provider<CartRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCartRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCartRepository(
-          ref.watch(supabaseClientProvider),
-          ref.watch(localDbProvider),
-        ),
+      : ref.watch(_supabaseCartProvider),
 );
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeCheckoutRepository(ref.watch(fakeStoreProvider))
-      : SupabaseCheckoutRepository(),
+      : SupabaseCheckoutRepository(
+          ref.watch(supabaseClientProvider),
+          ref.watch(localDbProvider),
+          ref.watch(_supabaseCartProvider),
+        ),
 );
 
 final orderRepositoryProvider = Provider<OrderRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeOrderRepository(ref.watch(fakeStoreProvider))
-      : SupabaseOrderRepository(),
+      : SupabaseOrderRepository(ref.watch(supabaseClientProvider)),
 );
 
 final accountRepositoryProvider = Provider<AccountRepository>(
@@ -92,13 +104,13 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeInventoryRepository(ref.watch(fakeStoreProvider))
-      : SupabaseInventoryRepository(),
+      : SupabaseInventoryRepository(ref.watch(supabaseClientProvider)),
 );
 
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => ref.watch(useFakeDataProvider)
       ? FakeAdminRepository(ref.watch(fakeStoreProvider))
-      : SupabaseAdminRepository(),
+      : SupabaseAdminRepository(ref.watch(supabaseClientProvider)),
 );
 
 final currentUserProvider = StreamProvider<AppUser?>(
