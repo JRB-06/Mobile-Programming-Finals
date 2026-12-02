@@ -46,7 +46,7 @@ class ProfileScreen extends ConsumerWidget {
                     ? NetworkImage(user.avatarUrl!)
                     : null,
             child: user?.avatarUrl == null || user!.avatarUrl!.isEmpty
-                ? Text(_initials(user.fullName))
+                ? Text(_initials(user?.fullName ?? ''))
                 : null,
           ),
           const SizedBox(height: 12),
@@ -341,7 +341,9 @@ class OrderDetailScreen extends ConsumerWidget {
                             ),
                             child: const Text('Write review'),
                           )
-                        : const Text('Reviewed ★5', style: TextStyle(fontSize: 11)),
+                        : order.status == OrderStatus.delivered
+                            ? const Text('Reviewed', style: TextStyle(fontSize: 11))
+                            : null,
                   ),
                 ),
               ),

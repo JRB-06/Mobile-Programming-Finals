@@ -431,7 +431,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _busy || !canAdd ? null : () => _addToCart(),
-                  child: Text(canAdd ? 'Add to cart' : 'Out of stock'),
+                  child: Text(selected == null ? 'Select an option' : canAdd ? 'Add to cart' : 'Out of stock'),
                 ),
                 const SizedBox(height: 20),
                 Row(

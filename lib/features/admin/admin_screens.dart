@@ -171,7 +171,7 @@ class _AdminProductsScreenState extends ConsumerState<AdminProductsScreen> {
                       child: ListTile(
                         title: Text(p.name),
                         subtitle: Text(
-                          '${p.variants.length} variants · $stock stock'
+                          '${p.variants.length} ${p.variants.length == 1 ? 'variant' : 'variants'} · $stock stock'
                           '${p.archived ? ' · Archived' : ''}',
                         ),
                         onTap: () => context.go('/admin/products/${p.id}', extra: p),
@@ -544,6 +544,14 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> {
   }
 }
 
+/// A status change moves revenue, the status counts, the list filters and stock.
+void _refreshOrders(WidgetRef ref, String orderId) {
+  ref.invalidate(orderDetailProvider(orderId));
+  ref.invalidate(orderListProvider);
+  ref.invalidate(dashboardProvider);
+  ref.invalidate(lowStockProvider);
+}
+
 String _statusName(OrderStatus status) => switch (status) {
       OrderStatus.paid => 'Paid',
       OrderStatus.packed => 'Packed',
@@ -593,12 +601,16 @@ class AdminOrderDetailScreen extends ConsumerWidget {
                   total: order.total,
                 ),
               ),
+              const SizedBox(height: 8),
+              if (value.shippingAddress != null)
+                Text('Ship to: ${value.shippingAddress!.label}, ${value.shippingAddress!.city}'),
+              if (order.cardLast4 != null) Text('Paid with ••••${order.cardLast4}'),
               const SizedBox(height: 16),
               if (next != null)
                 FilledButton(
                   onPressed: () async {
                     await ref.read(orderRepositoryProvider).advance(order.id);
-                    ref.invalidate(orderDetailProvider(order.id));
+                    _refreshOrders(ref, order.id);
                   },
                   child: Text('Mark as ${_statusName(next).toLowerCase()}'),
                 ),
@@ -607,7 +619,7 @@ class AdminOrderDetailScreen extends ConsumerWidget {
                   onPressed: () async {
                     try {
                       await ref.read(orderRepositoryProvider).cancel(order.id);
-                      ref.invalidate(orderDetailProvider(order.id));
+                      _refreshOrders(ref, order.id);
                     } on AppException catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context)
