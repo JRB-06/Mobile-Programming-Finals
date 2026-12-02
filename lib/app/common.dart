@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../core/app_exception.dart';
-import '../core/money.dart';
 import '../core/order_math.dart';
 import '../core/order_status.dart';
 import '../core/tier.dart';
@@ -171,10 +170,22 @@ class CustomerScaffold extends ConsumerWidget {
         leading: showBack
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () => context.pop(),
+                onPressed: () => popOrGo(context, '/home'),
               )
             : null,
-        title: Text(title),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/image_2026-11-28_213107167-removebg-preview.png',
+              height: 32,
+              semanticLabel: 'Los Pollos Hermanos logo',
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+            const SizedBox(width: 8),
+            Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Cart',
@@ -259,3 +270,20 @@ String stockLabel(int stock) {
 }
 
 bool isAvailable(CartLine line) => line.availability is LineOk;
+
+/// Caps content width so forms and text don't stretch edge to edge on the Tab A7.
+class MaxWidth extends StatelessWidget {
+  const MaxWidth({super.key, required this.child, this.maxWidth = 600});
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+      );
+}
+
+/// Routes are flat and often opened with `go`, so there may be nothing to pop.
+void popOrGo(BuildContext context, String fallback) =>
+    context.canPop() ? context.pop() : context.go(fallback);

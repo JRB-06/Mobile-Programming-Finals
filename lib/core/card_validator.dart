@@ -77,16 +77,22 @@ CardCheck checkCard(
   return CardValid(brand: brand, last4: digits.substring(digits.length - 4));
 }
 
+/// Brand from the leading digits only, so a form can show it while the number is still being typed.
+CardBrand? detectBrand(String digits) {
+  if (digits.startsWith('4')) return CardBrand.visa;
+  if (RegExp(r'^5[1-5]').hasMatch(digits)) return CardBrand.mastercard;
+  if (RegExp(r'^3[47]').hasMatch(digits)) return CardBrand.amex;
+  return null;
+}
+
 CardBrand? _brandOf(String digits) {
   final n = digits.length;
-  if (digits.startsWith('4') && (n == 13 || n == 16 || n == 19)) {
-    return CardBrand.visa;
-  }
-  if (RegExp(r'^5[1-5]').hasMatch(digits) && n == 16) {
-    return CardBrand.mastercard;
-  }
-  if (RegExp(r'^3[47]').hasMatch(digits) && n == 15) return CardBrand.amex;
-  return null;
+  return switch (detectBrand(digits)) {
+    CardBrand.visa when n == 13 || n == 16 || n == 19 => CardBrand.visa,
+    CardBrand.mastercard when n == 16 => CardBrand.mastercard,
+    CardBrand.amex when n == 15 => CardBrand.amex,
+    _ => null,
+  };
 }
 
 bool _luhnOk(String digits) {

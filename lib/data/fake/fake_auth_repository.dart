@@ -16,6 +16,9 @@ class FakeAuthRepository implements AuthRepository {
 
   final FakeStore store;
 
+  /// Signing in with this email always throws [EmailNotConfirmedException].
+  static const unconfirmedEmail = 'unconfirmed@pollos.test';
+
   @override
   Stream<AppUser?> watchUser() => store.watch(() => store.currentUser);
 
@@ -39,6 +42,7 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> signIn(String email, String password) async {
     await store.delay();
     final key = email.trim().toLowerCase();
+    if (key == unconfirmedEmail) throw const EmailNotConfirmedException();
     final user = store.users.values.where((u) => u.email == key).firstOrNull;
     if (user == null || store.passwords[key] != password) {
       throw const InvalidCredentialsException();

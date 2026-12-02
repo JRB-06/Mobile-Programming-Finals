@@ -102,7 +102,7 @@ final class PartialSaveException extends AppException {
   const PartialSaveException(this.product);
   final ManagedProduct product;
   @override
-  String get message => 'Saved, but some images failed to upload. Try again.';
+  String get message => 'Saved without some images. Retry upload.';
 }
 
 final class ValidationException extends AppException {

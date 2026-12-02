@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,7 +15,29 @@ import '../../core/order_math.dart';
 import '../../core/order_status.dart';
 import '../../data/providers.dart';
 import '../../models/account.dart';
-import '../../models/order.dart';
+
+const _bannedText = 'Your account is suspended. You can browse but not buy.';
+
+class _BannedNotice extends StatelessWidget {
+  const _BannedNotice();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: LphColors.cancelled,
+        padding: const EdgeInsets.all(12),
+        child: const Text(_bannedText, style: TextStyle(color: Colors.white)),
+      );
+}
+
+Future<void> _guard(BuildContext context, Future<void> Function() action) async {
+  try {
+    await action();
+  } on AppException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+}
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -29,15 +52,7 @@ class ProfileScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
-          if (banned)
-            Container(
-              color: LphColors.cancelled,
-              padding: const EdgeInsets.all(12),
-              child: const Text(
-                'Your account is suspended. You can browse but not buy.',
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
+          if (banned) const _BannedNotice(),
           CircleAvatar(
             radius: 40,
             backgroundColor: LphColors.placeholder,
@@ -62,10 +77,10 @@ class ProfileScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.logout, color: LphColors.cancelled),
             title: const Text('Log out'),
-            onTap: () async {
+            onTap: () => _guard(context, () async {
               await ref.read(authRepositoryProvider).signOut();
               if (context.mounted) context.go('/auth/login');
-            },
+            }),
           ),
         ],
       ),
@@ -131,7 +146,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Profile saved')),
         );
-        context.pop();
+        popOrGo(context, '/profile');
       }
     } on AppException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -147,7 +162,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       title: 'Edit profile',
       index: 1,
       showBack: true,
-      body: ListView(
+      body: MaxWidth(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Center(
@@ -183,7 +198,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             child: Text(_busy ? 'Saving…' : 'Save'),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -291,6 +306,7 @@ class OrderDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = GoRouterState.of(context).pathParameters['orderId'] ?? '';
     final detail = ref.watch(orderDetailProvider(id));
+    final banned = ref.watch(currentUserProvider).value?.isBanned ?? false;
     return CustomerScaffold(
       title: 'Order detail',
       index: 1,
@@ -303,6 +319,7 @@ class OrderDetailScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
+              if (banned) const _BannedNotice(),
               Text('Order #${order.id.substring(0, 8).toUpperCase()}',
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               Text(formatDate(order.createdAt),
@@ -331,7 +348,9 @@ class OrderDetailScreen extends ConsumerWidget {
                       '${item.pharmacistName} · ${item.variantLabel} × ${item.qty}',
                     ),
                     trailing: value.reviewableItemIds.contains(item.id)
-                        ? TextButton(
+                        ? (banned
+                            ? null
+                            : TextButton(
                             onPressed: () => context.go(
                               '/reviews/${item.id}',
                               extra: {
@@ -340,7 +359,7 @@ class OrderDetailScreen extends ConsumerWidget {
                               },
                             ),
                             child: const Text('Write review'),
-                          )
+                          ))
                         : order.status == OrderStatus.delivered
                             ? const Text('Reviewed', style: TextStyle(fontSize: 11))
                             : null,
@@ -363,17 +382,10 @@ class OrderDetailScreen extends ConsumerWidget {
                     style: const TextStyle(color: LphColors.muted)),
               if (order.status.canCustomerCancel)
                 TextButton(
-                  onPressed: () async {
-                    try {
-                      await ref.read(orderRepositoryProvider).cancel(order.id);
-                      ref.invalidate(orderDetailProvider(order.id));
-                    } on AppException catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(e.message)));
-                      }
-                    }
-                  },
+                  onPressed: () => _guard(context, () async {
+                    await ref.read(orderRepositoryProvider).cancel(order.id);
+                    ref.invalidate(orderDetailProvider(order.id));
+                  }),
                   child: const Text('Cancel order',
                       style: TextStyle(color: LphColors.cancelled)),
                 ),
@@ -408,12 +420,15 @@ class _WriteReviewScreenState extends ConsumerState<WriteReviewScreen> {
     final itemId = GoRouterState.of(context).pathParameters['orderItemId'] ?? '';
     final extra = GoRouterState.of(context).extra;
     final labels = extra is Map ? extra : const {};
+    final banned = ref.watch(currentUserProvider).value?.isBanned ?? false;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => context.pop()),
+        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => popOrGo(context, '/orders')),
         title: const Text('Write review'),
       ),
-      body: ListView(
+      body: banned
+          ? const Padding(padding: EdgeInsets.all(16), child: _BannedNotice())
+          : MaxWidth(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text('${labels['product'] ?? 'Product'}',
@@ -454,11 +469,15 @@ class _WriteReviewScreenState extends ConsumerState<WriteReviewScreen> {
                                 ? null
                                 : _comment.text.trim(),
                           );
+                      // Only the order item id is known here, so drop every cached detail.
+                      ref.invalidate(orderDetailProvider);
+                      ref.invalidate(orderListProvider);
+                      ref.invalidate(productReviewsPageProvider);
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Thanks for your review')),
                         );
-                        context.pop();
+                        popOrGo(context, '/orders');
                       }
                     } on AppException catch (e) {
                       if (mounted) {
@@ -472,7 +491,7 @@ class _WriteReviewScreenState extends ConsumerState<WriteReviewScreen> {
             child: const Text('Submit'),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -489,6 +508,7 @@ class AddressesScreen extends ConsumerWidget {
       showBack: true,
       body: AsyncState(
         value: addresses,
+        retry: () => ref.invalidate(addressesProvider),
         builder: (list) {
           if (list.isEmpty) {
             return Center(
@@ -520,10 +540,10 @@ class AddressesScreen extends ConsumerWidget {
                         if (address.isDefault) const Text('Default'),
                         IconButton(
                           icon: const Icon(Icons.delete_outline, color: LphColors.cancelled),
-                          onPressed: () async {
+                          onPressed: () => _guard(context, () async {
                             await ref.read(accountRepositoryProvider).deleteAddress(address.id);
                             ref.invalidate(addressesProvider);
-                          },
+                          }),
                         ),
                       ],
                     ),
@@ -561,9 +581,14 @@ class _AddressEditorScreenState extends ConsumerState<AddressEditorScreen> {
   bool _isDefault = false;
   bool _busy = false;
 
+  bool _seeded = false;
+
+  // GoRouterState.of depends on an inherited widget, so it cannot run in initState.
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_seeded) return;
+    _seeded = true;
     final extra = GoRouterState.of(context).extra;
     if (extra is Address) {
       _label.text = extra.label;
@@ -605,7 +630,7 @@ class _AddressEditorScreenState extends ConsumerState<AddressEditorScreen> {
           );
       if (mounted) {
         ref.invalidate(addressesProvider);
-        context.pop();
+        popOrGo(context, '/addresses');
       }
     } on AppException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -619,7 +644,7 @@ class _AddressEditorScreenState extends ConsumerState<AddressEditorScreen> {
         title: 'Add/Edit address',
         index: 1,
         showBack: true,
-        body: ListView(
+        body: MaxWidth(child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             TextField(controller: _label, decoration: const InputDecoration(labelText: 'Label')),
@@ -652,7 +677,7 @@ class _AddressEditorScreenState extends ConsumerState<AddressEditorScreen> {
               child: Text(_busy ? 'Saving…' : 'Save'),
             ),
           ],
-        ),
+        )),
       );
 }
 
@@ -668,6 +693,7 @@ class CardsScreen extends ConsumerWidget {
       showBack: true,
       body: AsyncState(
         value: cards,
+        retry: () => ref.invalidate(cardsProvider),
         builder: (list) {
           if (list.isEmpty) {
             return Center(
@@ -692,25 +718,27 @@ class CardsScreen extends ConsumerWidget {
                     title: Text(
                       '${card.brand.name.toUpperCase()} •••• ${card.last4}',
                     ),
-                    subtitle: Text('Expires ${card.expMonth}/${card.expYear}'),
+                    subtitle: Text(
+                      'Expires ${card.expMonth.toString().padLeft(2, '0')}/${(card.expYear % 100).toString().padLeft(2, '0')}',
+                    ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (card.isDefault) const Text('Default'),
                         if (!card.isDefault)
                           TextButton(
-                            onPressed: () async {
+                            onPressed: () => _guard(context, () async {
                               await ref.read(accountRepositoryProvider).setDefaultCard(card.id);
                               ref.invalidate(cardsProvider);
-                            },
+                            }),
                             child: const Text('Make default'),
                           ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline, color: LphColors.cancelled),
-                          onPressed: () async {
+                          onPressed: () => _guard(context, () async {
                             await ref.read(accountRepositoryProvider).deleteCard(card.id);
                             ref.invalidate(cardsProvider);
-                          },
+                          }),
                         ),
                       ],
                     ),
@@ -742,11 +770,25 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
   final _month = TextEditingController();
   final _year = TextEditingController();
   final _cvv = TextEditingController();
+  final _touched = <CardField>{};
+  final _numberFocus = FocusNode();
+  bool _numberBlurred = false;
   String? _error;
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _numberFocus.addListener(() {
+      if (!_numberFocus.hasFocus && _number.text.isNotEmpty) {
+        setState(() => _numberBlurred = true);
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _numberFocus.dispose();
     _number.dispose();
     _month.dispose();
     _year.dispose();
@@ -754,14 +796,36 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
-    final month = int.tryParse(_month.text.trim()) ?? 0;
-    final year = int.tryParse(_year.text.trim()) ?? 0;
-    final check = checkCard(_number.text, month, year, _cvv.text.trim());
-    if (check is CardInvalid) {
-      setState(() => _error = check.message);
-      return;
+  int get _m => int.tryParse(_month.text.trim()) ?? 0;
+  int get _y => int.tryParse(_year.text.trim()) ?? 0;
+
+  CardCheck get _check => checkCard(_number.text, _m, _y, _cvv.text.trim());
+
+  /// Shown under [field] once it has been edited, if the validator blames it.
+  String? _errorFor(CardField field) {
+    final check = _check;
+    if (check is! CardInvalid || check.field != field || !_touched.contains(field)) {
+      return null;
     }
+    // Hold the message back until the user could plausibly be done with the field.
+    final ready = switch (field) {
+      CardField.number =>
+        _numberBlurred || _number.text.replaceAll(RegExp(r'[ -]'), '').length >= 13,
+      CardField.expiry => _month.text.trim().isNotEmpty && _year.text.trim().length >= 2,
+      CardField.cvv => true,
+    };
+    return ready ? check.message : null;
+  }
+
+  CardBrand? get _brand => detectBrand(_number.text.replaceAll(RegExp(r'[ -]'), ''));
+
+  void _edited(CardField field) => setState(() {
+        _touched.add(field);
+        _error = null;
+      });
+
+  Future<void> _save() async {
+    if (_check is! CardValid) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -770,14 +834,14 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
       await ref.read(accountRepositoryProvider).addCard(
             CardInput(
               number: _number.text,
-              expMonth: month,
-              expYear: year,
+              expMonth: _m,
+              expYear: _y,
               cvv: _cvv.text.trim(),
             ),
           );
       if (mounted) {
         ref.invalidate(cardsProvider);
-        context.pop();
+        popOrGo(context, '/cards');
       }
     } on AppException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -787,26 +851,49 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomerScaffold(
-        title: 'Add card',
-        index: 1,
-        showBack: true,
-        body: ListView(
+  Widget build(BuildContext context) {
+    final brand = _brand;
+    return CustomerScaffold(
+      title: 'Add card',
+      index: 1,
+      showBack: true,
+      body: MaxWidth(
+        child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             TextField(
               controller: _number,
+              focusNode: _numberFocus,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Card number'),
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(19),
+              ],
+              onChanged: (_) => _edited(CardField.number),
+              decoration: InputDecoration(
+                labelText: 'Card number',
+                errorText: _errorFor(CardField.number),
+                suffixText: brand?.name.toUpperCase(),
+              ),
             ),
             const SizedBox(height: 10),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: TextField(
                     controller: _month,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'MM'),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    onChanged: (_) => _edited(CardField.expiry),
+                    decoration: InputDecoration(
+                      labelText: 'MM',
+                      errorText: _errorFor(CardField.expiry),
+                      errorMaxLines: 2,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -814,6 +901,11 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
                   child: TextField(
                     controller: _year,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    onChanged: (_) => _edited(CardField.expiry),
                     decoration: const InputDecoration(labelText: 'YY'),
                   ),
                 ),
@@ -822,7 +914,16 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
                   child: TextField(
                     controller: _cvv,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'CVV'),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(4),
+                    ],
+                    onChanged: (_) => _edited(CardField.cvv),
+                    decoration: InputDecoration(
+                      labelText: 'CVV',
+                      errorText: _errorFor(CardField.cvv),
+                      errorMaxLines: 2,
+                    ),
                   ),
                 ),
               ],
@@ -839,10 +940,12 @@ class _AddCardScreenState extends ConsumerState<AddCardScreen> {
               ),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || _check is! CardValid ? null : _save,
               child: Text(_busy ? 'Saving…' : 'Save card'),
             ),
           ],
         ),
-      );
+      ),
+    );
+  }
 }

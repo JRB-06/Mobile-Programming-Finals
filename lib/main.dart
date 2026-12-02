@@ -27,7 +27,11 @@ Future<void> main() async {
     );
     overrides.add(localDbProvider.overrideWithValue(await LocalDb.open()));
   }
-  final container = ProviderContainer(overrides: overrides);
+  // Screens show their own Retry button, so failed loads surface at once instead of after Riverpod's silent backoff.
+  final container = ProviderContainer(
+    overrides: overrides,
+    retry: (_, _) => null,
+  );
   // Built now so it listens for a revoked saved session right after initialize.
   if (!useFakeData) container.read(authRepositoryProvider);
   runApp(UncontrolledProviderScope(container: container, child: const App()));

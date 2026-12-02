@@ -2,11 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/common.dart';
 import '../../app/theme.dart';
 import '../../core/app_exception.dart';
 import '../../data/providers.dart';
 
 const logoAsset = 'assets/image_2026-11-28_213107167-removebg-preview.png';
+
+String _msg(Object e) =>
+    e is AppException ? e.message : 'Something went wrong. Please try again.';
+
+Future<void> _resend(BuildContext context, WidgetRef ref, String email) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final repo = ref.read(authRepositoryProvider);
+  String text;
+  try {
+    await repo.resendConfirmation(email);
+    text = 'Confirmation email sent.';
+  } catch (e) {
+    text = _msg(e);
+  }
+  messenger.showSnackBar(SnackBar(content: Text(text)));
+}
 
 class AuthLayout extends StatelessWidget {
   const AuthLayout({
@@ -27,31 +44,36 @@ class AuthLayout extends StatelessWidget {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Image.asset(logoAsset, height: 88, fit: BoxFit.contain),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: LphColors.ink,
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 8),
+          child: MaxWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Image.asset(logoAsset, height: 88, fit: BoxFit.contain),
+                const SizedBox(height: 24),
                 Text(
-                  subtitle!,
+                  title,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 14, color: LphColors.muted),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: LphColors.ink,
+                  ),
                 ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    subtitle!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: LphColors.muted,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                ...children,
               ],
-              const SizedBox(height: 24),
-              ...children,
-            ],
+            ),
           ),
         ),
       ),
@@ -64,9 +86,9 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        backgroundColor: LphColors.background,
-        body: Center(child: Image(image: AssetImage(logoAsset), width: 160)),
-      );
+    backgroundColor: LphColors.background,
+    body: Center(child: Image(image: AssetImage(logoAsset), width: 160)),
+  );
 }
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -82,6 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+  bool _unconfirmed = false;
 
   @override
   void dispose() {
@@ -94,27 +117,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _unconfirmed = false;
     });
     try {
       await ref
           .read(authRepositoryProvider)
           .signIn(_email.text.trim(), _password.text);
       if (mounted) context.go('/home');
-    } on AppException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Something went wrong. Please try again.');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = _msg(e);
+          _unconfirmed = e is EmailNotConfirmedException;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _google() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _unconfirmed = false;
+    });
     try {
       await ref.read(authRepositoryProvider).signInWithGoogle();
       if (mounted) context.go('/home');
-    } on AppException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = _msg(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -127,7 +162,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         TextField(
           controller: _email,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email', hintText: 'Email'),
+          decoration: const InputDecoration(
+            labelText: 'Email',
+            hintText: 'Email',
+          ),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -144,8 +182,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: const TextStyle(color: LphColors.cancelled, fontSize: 12)),
+          Text(
+            _error!,
+            style: const TextStyle(color: LphColors.cancelled, fontSize: 12),
+          ),
         ],
+        if (_unconfirmed)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => _resend(context, ref, _email.text.trim()),
+              child: const Text('Resend email'),
+            ),
+          ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
@@ -160,7 +209,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           child: Text(_busy ? 'Signing in…' : 'Log in'),
         ),
         const SizedBox(height: 12),
-        const Center(child: Text('or', style: TextStyle(color: LphColors.muted))),
+        const Center(
+          child: Text('or', style: TextStyle(color: LphColors.muted)),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _google,
@@ -211,16 +262,20 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       _error = null;
     });
     try {
-      await ref.read(authRepositoryProvider).signUp(
+      await ref
+          .read(authRepositoryProvider)
+          .signUp(
             fullName: _name.text.trim(),
             email: _email.text.trim(),
             password: _password.text,
           );
       if (mounted) {
-        context.go('/auth/check-email?email=${Uri.encodeComponent(_email.text.trim())}');
+        context.go(
+          '/auth/check-email?email=${Uri.encodeComponent(_email.text.trim())}',
+        );
       }
-    } on AppException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = _msg(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -232,7 +287,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       title: 'Create account',
       subtitle: 'Everyone who signs up is a Customer',
       children: [
-        TextField(controller: _name, decoration: const InputDecoration(labelText: 'Full name')),
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(labelText: 'Full name'),
+        ),
         const SizedBox(height: 12),
         TextField(
           controller: _email,
@@ -256,7 +314,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
-          Text(_error!, style: const TextStyle(color: LphColors.cancelled, fontSize: 12)),
+          Text(
+            _error!,
+            style: const TextStyle(color: LphColors.cancelled, fontSize: 12),
+          ),
         ],
         const SizedBox(height: 16),
         FilledButton(
@@ -276,7 +337,8 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
@@ -297,10 +359,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      await ref.read(authRepositoryProvider).sendPasswordReset(_email.text.trim());
+      await ref
+          .read(authRepositoryProvider)
+          .sendPasswordReset(_email.text.trim());
       if (mounted) setState(() => _sent = true);
-    } on AppException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = _msg(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -320,7 +384,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(_error!, style: const TextStyle(color: LphColors.cancelled)),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: LphColors.cancelled),
+            ),
           ),
         const SizedBox(height: 16),
         FilledButton(
@@ -349,7 +416,8 @@ class SetNewPasswordScreen extends ConsumerStatefulWidget {
   const SetNewPasswordScreen({super.key});
 
   @override
-  ConsumerState<SetNewPasswordScreen> createState() => _SetNewPasswordScreenState();
+  ConsumerState<SetNewPasswordScreen> createState() =>
+      _SetNewPasswordScreenState();
 }
 
 class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
@@ -377,13 +445,12 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
     try {
       await ref.read(authRepositoryProvider).updatePassword(_password.text);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Password updated')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Password updated')));
         context.go('/auth/login');
       }
-    } on AppException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = _msg(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -411,7 +478,10 @@ class _SetNewPasswordScreenState extends ConsumerState<SetNewPasswordScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(_error!, style: const TextStyle(color: LphColors.cancelled)),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: LphColors.cancelled),
+            ),
           ),
         const SizedBox(height: 16),
         FilledButton(
@@ -432,18 +502,25 @@ class CheckEmailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final email = GoRouterState.of(context).uri.queryParameters['email'] ??
-        'jesse@lospollos.test';
+    final email = GoRouterState.of(context).uri.queryParameters['email'];
+    final hasEmail = email != null && email.isNotEmpty;
     return AuthLayout(
       title: 'Check your email',
-      subtitle: 'We sent a confirmation link to $email',
+      subtitle: hasEmail
+          ? 'We sent a confirmation link to $email'
+          : 'We sent you a confirmation link.',
       children: [
-        const Icon(Icons.mark_email_unread_outlined, size: 72, color: LphColors.red),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: () => ref.read(authRepositoryProvider).resendConfirmation(email),
-          child: const Text('Resend email'),
+        const Icon(
+          Icons.mark_email_unread_outlined,
+          size: 72,
+          color: LphColors.red,
         ),
+        const SizedBox(height: 16),
+        if (hasEmail)
+          OutlinedButton(
+            onPressed: () => _resend(context, ref, email),
+            child: const Text('Resend email'),
+          ),
         TextButton(
           onPressed: () => context.go('/auth/login'),
           child: const Text('Back to login'),
