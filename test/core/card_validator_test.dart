@@ -171,4 +171,12 @@ void main() {
       isNot(CardInvalid(field: CardField.number, message: 'x')),
     );
   });
+  test('detectBrand reads the prefix before the number is complete', () {
+    expect(detectBrand('4'), CardBrand.visa);
+    expect(detectBrand('55'), CardBrand.mastercard);
+    expect(detectBrand('37'), CardBrand.amex);
+    expect(detectBrand('5'), isNull);
+    expect(detectBrand('9999'), isNull);
+    expect(detectBrand(''), isNull);
+  });
 }

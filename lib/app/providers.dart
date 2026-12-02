@@ -28,9 +28,12 @@ final cardsProvider = FutureProvider<List<SavedCard>>(
   (ref) => ref.watch(accountRepositoryProvider).cards(),
 );
 
-final pharmacistDirectoryProvider =
-    FutureProvider.family<Page<Pharmacist>, String>(
-  (ref, query) => ref.watch(catalogRepositoryProvider).pharmacists(query: query),
+/// autoDispose so leaving the screen drops stale later pages. One page of the directory; the screen watches pages 0..n and concatenates them.
+final pharmacistPageProvider =
+    FutureProvider.autoDispose.family<Page<Pharmacist>, ({String query, int page})>(
+  (ref, k) => ref
+      .watch(catalogRepositoryProvider)
+      .pharmacists(query: k.query, page: k.page),
 );
 
 /// Family key for a filtered product list.
@@ -70,11 +73,12 @@ final class ProductArgs {
       Object.hash(pharmacistId, query, categoryId, tier, sort);
 }
 
-final productSearchProvider =
-    FutureProvider.family<Page<ProductCard>, ProductArgs>(
-  (ref, args) => ref.watch(catalogRepositoryProvider).searchProducts(
-        query: args.query,
-        filter: args.filter,
+final productSearchPageProvider =
+    FutureProvider.autoDispose.family<Page<ProductCard>, ({ProductArgs args, int page})>(
+  (ref, k) => ref.watch(catalogRepositoryProvider).searchProducts(
+        query: k.args.query,
+        filter: k.args.filter,
+        page: k.page,
       ),
 );
 
@@ -82,8 +86,10 @@ final productDetailProvider = FutureProvider.family<ProductDetail, String>(
   (ref, id) => ref.watch(catalogRepositoryProvider).getProduct(id),
 );
 
-final productReviewsProvider = FutureProvider.family<Page<Review>, String>(
-  (ref, id) => ref.watch(catalogRepositoryProvider).productReviews(id),
+final productReviewsPageProvider =
+    FutureProvider.autoDispose.family<Page<Review>, ({String id, int page})>(
+  (ref, k) =>
+      ref.watch(catalogRepositoryProvider).productReviews(k.id, page: k.page),
 );
 
 final categoriesProvider = FutureProvider<List<Category>>(
@@ -123,7 +129,7 @@ final adminProductsProvider =
       ),
 );
 
-final managedProductProvider = FutureProvider.family<ManagedProduct, String>(
+final managedProductProvider = FutureProvider.autoDispose.family<ManagedProduct, String>(
   (ref, id) => ref.watch(inventoryRepositoryProvider).getProduct(id),
 );
 

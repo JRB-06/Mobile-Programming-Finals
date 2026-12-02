@@ -17,6 +17,7 @@ import 'local/local_db.dart';
 import 'repositories.dart';
 import 'supabase/supabase_account_repository.dart';
 import 'supabase/supabase_admin_repository.dart';
+import 'supabase/supabase_call.dart' show publicImageUrl;
 import 'supabase/supabase_auth_repository.dart';
 import 'supabase/supabase_cart_repository.dart';
 import 'supabase/supabase_catalog_repository.dart';
@@ -106,6 +107,13 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
       ? FakeInventoryRepository(ref.watch(fakeStoreProvider))
       : SupabaseInventoryRepository(ref.watch(supabaseClientProvider)),
 );
+
+/// Turns a stored image path into a displayable URL.
+final productImageUrlProvider = Provider<String Function(String)>((ref) {
+  if (ref.watch(useFakeDataProvider)) return (path) => path;
+  final client = ref.watch(supabaseClientProvider);
+  return (path) => publicImageUrl(client, path);
+});
 
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => ref.watch(useFakeDataProvider)
